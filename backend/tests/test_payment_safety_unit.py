@@ -316,3 +316,181 @@ def test_disposable_mongodb_service_roundtrip():
             await collection.delete_many({"test_id": record["test_id"]})
 
     run(exercise())
+
+
+class FakeWebhookRequest:
+    def __init__(self, signature="t=123,v1=test-signature", body=b'{"id":"evt_test","type":"checkout.session.completed"}'):
+        self.headers = {"Stripe-Signature": signature}
+        self._body = body
+
+    async def body(self):
+        return self._body
+
+
+def test_stripe_webhook_verifies_signature_before_fulfillment(monkeypatch):
+    calls = []
+    class FakeStripe:
+        def __init__(self, **kwargs):
+            assert kwargs["api_key"] == "sk_test_unit"
+        async def handle_webhook(self, body, signature):
+            calls.append((body, signature))
+            assert body == b'{"id":"evt_test","type":"checkout.session.completed"}'
+            assert signature == "t=123,v1=test-signature"
+            return type("Event", (), {"payment_status": "paid", "session_id": "cs_test_webhook"})()
+
+    transactions = FakeCollection({
+        "session_id": "cs_test_webhook", "plan": "crew_monthly",
+        "payment_method": "stripe", "payment_status": "pending",
+    })
+    monkeypatch.setattr(payments, "STRIPE_API_KEY", "sk_test_unit")
+    monkeypatch.setattr(payments.os, "environ", {**os.environ, "STRIPE_WEBHOOK_SECRET": "whsec_test_only"})
+    monkeypatch.setattr(payments, "StripeCheckout", FakeStripe)
+    monkeypatch.setattr(payments, "db", type("FakeDB", (), {"payment_transactions": transactions})())
+    fulfilled = []
+    async def fulfill(session_id):
+        fulfilled.append(session_id)
+    monkeypatch.setattr(payments, "fulfill_stripe_transaction", fulfill)
+
+    response = run(payments.stripe_webhook(FakeWebhookRequest()))
+    assert response == {"status": "ok"}
+    assert calls and fulfilled == ["cs_test_webhook"]
+
+
+def test_stripe_webhook_rejects_invalid_signature_without_fulfillment(monkeypatch):
+    class FakeStripe:
+        def __init__(self, **kwargs):
+            pass
+        async def handle_webhook(self, body, signature):
+            raise ValueError("Invalid Stripe signature")
+
+    monkeypatch.setattr(payments, "STRIPE_API_KEY", "sk_test_unit")
+    monkeypatch.setattr(payments.os, "environ", {**os.environ, "STRIPE_WEBHOOK_SECRET": "whsec_test_only"})
+    monkeypatch.setattr(payments, "StripeCheckout", FakeStripe)
+    fulfilled = []
+    async def fulfill(session_id):
+        fulfilled.append(session_id)
+    monkeypatch.setattr(payments, "fulfill_stripe_transaction", fulfill)
+
+    with pytest.raises(HTTPException) as exc:
+        run(payments.stripe_webhook(FakeWebhookRequest(signature="invalid")))
+    assert exc.value.status_code == 500
+    assert fulfilled == []
+
+
+def test_stripe_duplicate_webhook_delivery_fulfills_once_when_paid(monkeypatch):
+    class FakeStripe:
+        def __init__(self, **kwargs):
+            pass
+        async def handle_webhook(self, body, signature):
+            return type("Event", (), {"payment_status": "paid", "session_id": "cs_test_duplicate"})()
+
+    transactions = FakeCollection({
+        "session_id": "cs_test_duplicate", "plan": "crew_monthly",
+        "payment_method": "stripe", "payment_status": "pending",
+    })
+    monkeypatch.setattr(payments, "STRIPE_API_KEY", "sk_test_unit")
+    monkeypatch.setattr(payments.os, "environ", {**os.environ, "STRIPE_WEBHOOK_SECRET": "whsec_test_only"})
+    monkeypatch.setattr(payments, "StripeCheckout", FakeStripe)
+    monkeypatch.setattr(payments, "db", type("FakeDB", (), {"payment_transactions": transactions})())
+    attempts = []
+    async def idempotent_fulfill(session_id):
+        attempts.append(session_id)
+        transactions.document["payment_status"] = "paid"
+    monkeypatch.setattr(payments, "fulfill_stripe_transaction", idempotent_fulfill)
+
+    assert run(payments.stripe_webhook(FakeWebhookRequest())) == {"status": "ok"}
+    assert run(payments.stripe_webhook(FakeWebhookRequest())) == {"status": "ok"}
+    assert attempts == ["cs_test_duplicate"]
+
+
+def test_stripe_webhook_returns_retryable_error_when_fulfillment_fails(monkeypatch):
+    class FakeStripe:
+        def __init__(self, **kwargs):
+            pass
+        async def handle_webhook(self, body, signature):
+            return type("Event", (), {"payment_status": "paid", "session_id": "cs_test_retry"})()
+
+    transactions = FakeCollection({
+        "session_id": "cs_test_retry", "plan": "crew_monthly",
+        "payment_method": "stripe", "payment_status": "pending",
+    })
+    monkeypatch.setattr(payments, "STRIPE_API_KEY", "sk_test_unit")
+    monkeypatch.setattr(payments.os, "environ", {**os.environ, "STRIPE_WEBHOOK_SECRET": "whsec_test_only"})
+    monkeypatch.setattr(payments, "StripeCheckout", FakeStripe)
+    monkeypatch.setattr(payments, "db", type("FakeDB", (), {"payment_transactions": transactions})())
+    attempts = []
+    async def flaky_fulfill(session_id):
+        attempts.append(session_id)
+        if len(attempts) == 1:
+            raise RuntimeError("temporary database outage")
+        transactions.document["payment_status"] = "paid"
+    monkeypatch.setattr(payments, "fulfill_stripe_transaction", flaky_fulfill)
+
+    with pytest.raises(HTTPException) as exc:
+        run(payments.stripe_webhook(FakeWebhookRequest()))
+    assert exc.value.status_code == 500  # Stripe receives a non-2xx and retries delivery.
+    assert run(payments.stripe_webhook(FakeWebhookRequest())) == {"status": "ok"}
+    assert attempts == ["cs_test_retry", "cs_test_retry"]
+
+
+def test_paypal_duplicate_capture_does_not_call_provider_or_fulfill_twice(monkeypatch):
+    tx = _paypal_tx()
+    transactions = FakeCollection(tx)
+    monkeypatch.setattr(payments, "db", type("FakeDB", (), {"payment_transactions": transactions})())
+    provider_calls = []
+    class CaptureClient(FakeHttpClient):
+        async def post(self, *args, **kwargs):
+            provider_calls.append(args)
+            return FakeResponse(_paypal_capture_payload())
+    monkeypatch.setattr(payments, "get_paypal_token", lambda: asyncio.sleep(0, result="fake-sandbox-token"))
+    monkeypatch.setattr(payments.httpx, "AsyncClient", lambda **kwargs: CaptureClient({}))
+    fulfilled = []
+    async def fulfill(session_id):
+        fulfilled.append(session_id)
+        transactions.document["payment_status"] = "paid"
+    monkeypatch.setattr(payments, "fulfill_paypal_subscription_tx", fulfill)
+
+    first = run(payments.paypal_capture("ORDER-TEST-123", "crew_monthly", {"id": "test-user-1", "role": "crew"}))
+    second = run(payments.paypal_capture("ORDER-TEST-123", "crew_monthly", {"id": "test-user-1", "role": "crew"}))
+    assert first["status"] == "COMPLETED"
+    assert second == {"status": "COMPLETED", "already_processed": True}
+    assert len(provider_calls) == 1
+    assert fulfilled == ["ORDER-TEST-123"]
+
+
+def test_subscription_activation_and_renewal_extend_once_per_distinct_payment(monkeypatch):
+    now = datetime.now(timezone.utc)
+    users = FakeCollection({
+        "id": "test-user-1", "email": "unit-test@example.invalid", "name": "Unit Test",
+        "role": "crew", "subscription_status": "expired", "subscription_plan": "crew_monthly",
+        "subscription_end": (now - timedelta(days=2)).isoformat(), "processed_payment_sessions": [],
+    })
+    coupons = FakeCollection({})
+    monkeypatch.setattr(payments, "db", type("FakeDB", (), {"users": users, "coupons": coupons})())
+    emails = []
+    async def fake_email(*args):
+        emails.append(args)
+    monkeypatch.setattr(payments, "send_subscription_email", fake_email)
+
+    async def exercise():
+        activated = await payments.update_subscription(
+            "test-user-1", "crew_monthly", 30, "stripe", 19.99, payment_session_id="cs_activation"
+        )
+        renewed = await payments.update_subscription(
+            "test-user-1", "crew_monthly", 30, "stripe", 19.99, payment_session_id="cs_renewal"
+        )
+        duplicate = await payments.update_subscription(
+            "test-user-1", "crew_monthly", 30, "stripe", 19.99, payment_session_id="cs_renewal"
+        )
+        return activated, renewed, duplicate
+
+    activated, renewed, duplicate = run(exercise())
+    activated_dt = datetime.fromisoformat(activated)
+    renewed_dt = datetime.fromisoformat(renewed)
+    duplicate_dt = datetime.fromisoformat(duplicate)
+    assert 29 <= (activated_dt - now).total_seconds() / 86400 <= 31
+    assert 59 <= (renewed_dt - now).total_seconds() / 86400 <= 62
+    assert duplicate_dt == renewed_dt
+    assert users.document["subscription_status"] == "active"
+    assert set(users.document["processed_payment_sessions"]) == {"cs_activation", "cs_renewal"}
+    assert len(emails) == 2
