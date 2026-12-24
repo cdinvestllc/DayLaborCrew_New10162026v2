@@ -201,17 +201,28 @@ async def validate_coupon(code: str, plan: str = "crew_monthly", current_user: d
     }
 
 
-async def update_subscription(user_id: str, plan: str, days: int, payment_method: str, amount: float, coupon_code: str = None):
-    """Update user subscription after verified payment; renewals of the same plan extend the period."""
+async def update_subscription(user_id: str, plan: str, days: int, payment_method: str, amount: float, coupon_code: str = None, payment_session_id: str = None):
+    """Apply a verified subscription payment once; payment_session_id makes retries idempotent."""
     now = datetime.now(timezone.utc)
     user = await db.users.find_one({"id": user_id}, {"_id": 0}) or {}
+    if payment_session_id and payment_session_id in user.get("processed_payment_sessions", []):
+        return user.get("subscription_end")
     current_end = _parse_dt(user.get("subscription_end"))
     base = current_end if (user.get("subscription_plan") == plan and current_end and current_end > now) else now
     sub_end = (base + timedelta(days=days)).isoformat()
     update = {"subscription_status": "active", "subscription_plan": plan, "subscription_end": sub_end}
     if user.get("subscription_plan") != plan:
         update.update({"job_post_period": None, "job_posts_used": 0})
-    await db.users.update_one({"id": user_id}, {"$set": update})
+    query = {"id": user_id}
+    if payment_session_id:
+        query["processed_payment_sessions"] = {"$ne": payment_session_id}
+        update_doc = {"$set": update, "$addToSet": {"processed_payment_sessions": payment_session_id}}
+    else:
+        update_doc = {"$set": update}
+    result = await db.users.update_one(query, update_doc)
+    if not result.modified_count:
+        latest = await db.users.find_one({"id": user_id}, {"_id": 0})
+        return latest.get("subscription_end") if latest else None
     if coupon_code:
         await db.coupons.update_one({"code": coupon_code}, {"$inc": {"usage_count": 1}})
     user = await db.users.find_one({"id": user_id}, {"_id": 0})
@@ -352,7 +363,7 @@ async def fulfill_paypal_subscription_tx(session_id: str):
     try:
         await update_subscription(
             claim["user_id"], claim["plan"], PLANS[claim["plan"]]["days"], "paypal",
-            claim.get("amount", 0), claim.get("coupon_code")
+            claim.get("amount", 0), claim.get("coupon_code"), payment_session_id=session_id
         )
         await db.payment_transactions.update_one(
             {"session_id": session_id, "payment_status": "processing"},
@@ -405,7 +416,7 @@ async def fulfill_stripe_transaction(session_id: str):
                 raise ValueError("Unknown subscription plan on payment transaction")
             await update_subscription(
                 claim["user_id"], plan, PLANS[plan]["days"], "stripe",
-                claim.get("amount", 0), claim.get("coupon_code")
+                claim.get("amount", 0), claim.get("coupon_code"), payment_session_id=session_id
             )
         await db.payment_transactions.update_one(
             {"session_id": session_id, "payment_status": "processing"},
