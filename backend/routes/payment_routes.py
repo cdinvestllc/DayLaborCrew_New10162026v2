@@ -245,7 +245,7 @@ async def stripe_create_session(data: CheckoutRequest, current_user: dict = Depe
         final_amount, coupon_doc = await apply_coupon(data.coupon_code, data.plan, final_amount)
         coupon_code = data.coupon_code.upper()
 
-    origin = data.origin_url.rstrip("/")
+    origin = _origin(None, {"origin_url": data.origin_url})
     success_url = f"{origin}/subscription?session_id={{CHECKOUT_SESSION_ID}}&method=stripe"
     cancel_url = f"{origin}/subscription"
 
@@ -314,7 +314,8 @@ async def stripe_webhook(request: Request):
         if event.payment_status == "paid":
             await fulfill_subscription_tx(event.session_id)
     except Exception as e:
-        logger.warning(f"Stripe webhook error: {e}")
+        logger.exception("Stripe webhook processing failed")
+        raise HTTPException(status_code=500, detail="Webhook processing failed; Stripe should retry")
     return {"status": "ok"}
 
 
@@ -441,7 +442,7 @@ async def boost_job_stripe(job_id: str, request: Request, current_user: dict = D
         raise HTTPException(status_code=403, detail="Not your job")
 
     body = await request.json()
-    origin = body.get("origin_url", str(request.base_url)).rstrip("/")
+    origin = _origin(request, body)
     success_url = f"{origin}/contractor/dashboard?boost_success=1&job_id={job_id}"
     cancel_url = f"{origin}/contractor/dashboard"
 
@@ -500,7 +501,7 @@ async def boost_job_paypal(job_id: str, request: Request, current_user: dict = D
         raise HTTPException(status_code=403, detail="Not your job")
 
     body = await request.json()
-    origin = body.get("origin_url", str(request.base_url)).rstrip("/")
+    origin = _origin(request, body)
 
     access_token = await get_paypal_token()
     async with httpx.AsyncClient() as client:
@@ -590,7 +591,7 @@ async def create_verified_contractor_session(request: Request, current_user: dic
     fee = float((settings or {}).get("verified_contractor_fee", DEFAULT_VERIFIED_FEE))
 
     body = await request.json()
-    origin = body.get("origin_url", str(request.base_url)).rstrip("/")
+    origin = _origin(request, body)
     success_url = f"{origin}/contractor/dashboard?verified_session_id={{CHECKOUT_SESSION_ID}}"
     cancel_url = f"{origin}/contractor/dashboard"
 
