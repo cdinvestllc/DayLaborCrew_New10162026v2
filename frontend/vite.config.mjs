@@ -1,5 +1,4 @@
 import path from "node:path";
-import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
