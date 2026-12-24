@@ -32,13 +32,13 @@ No repository deployment manifest was found for Docker, Vercel, Netlify, Render,
 - Renamed JSX-bearing `src/App.js` and `src/index.js` to `.jsx` extensions so Vite/Rolldown parses the legacy JSX syntax correctly.
 - Replaced CRA `process.env.REACT_APP_*` references in the inventoried source files with `import.meta.env.REACT_APP_*`, while preserving the configured variable names.
 - Updated Tailwind's HTML scan path.
-- Added Vite scripts while retaining temporary `start:cra`, `build:cra`, and legacy `test` rollback commands.
+- Added Vite `start`, `build`, and `preview` scripts. Rollback is by returning to the PR #1 development branch; CRA commands are not exposed from this Vite branch.
 - Updated the frontend README and CI Node version/branch triggers.
 - Kept the production output directory at `build/`.
 
 ## Compatibility and security notes
 
-The CRACO development wrapper currently calls `@emergentbase/visual-edits/craco`. No Vite-compatible Emergent adapter could be verified from repository metadata or public package documentation. The dependency and CRA/CRACO fallback commands are retained; do not remove them until the existing Emergent preview has been tested or the vendor confirms a supported Vite integration.
+The CRACO development wrapper currently calls `@emergentbase/visual-edits/craco`. No Vite-compatible Emergent adapter could be verified from repository metadata or public package documentation. The CRACO/CRA packages and configuration are retained temporarily as migration reference, but the Vite branch does not expose CRA commands. Rollback is by returning to the PR #1 development branch. Do not remove the old packages until the existing Emergent preview has been tested or the vendor confirms a supported Vite integration.
 
 The old `ENABLE_HEALTH_CHECK` implementation used Webpack-specific compilation hooks. The Vite config includes a development-only middleware replacement for the existing health paths when `ENABLE_HEALTH_CHECK=true`. Its status reflects Vite dev-server liveness/readiness, not a production API or application health guarantee.
 

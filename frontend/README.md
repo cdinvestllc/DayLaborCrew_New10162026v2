@@ -30,12 +30,8 @@ The migration temporarily preserves the existing public variable names so the Em
 
 Vite exposes only `VITE_*` and `REACT_APP_*` values to browser code. Never place Stripe secrets, PayPal secrets, private VAPID keys, JWT secrets, or other server credentials in either prefix.
 
-## Temporary CRA rollback commands
+## Rollback and legacy tooling
 
-The existing CRA/CRACO toolchain is retained temporarily while Emergent visual-edit compatibility is verified:
+This branch is isolated from PR #1. To roll back the migration, return to the PR #1 development branch; this branch intentionally does not expose CRA start/build commands because its HTML and JSX entry points have been moved for Vite.
 
-- `npm run start:cra`
-- `npm run build:cra`
-- `npm test` (legacy CRACO/Jest command; no frontend Jest tests were found in the tracked source inventory)
-
-Do not remove CRA/CRACO dependencies until the Vite preview is verified and the visual-edit integration has a supported replacement or an explicit retirement decision.
+The legacy CRACO/CRA packages and configuration remain temporarily in the dependency tree only while the Emergent visual-edit integration is investigated. They are not used by the Vite scripts and should not be removed until a supported preview integration or explicit retirement decision is recorded. No frontend Jest tests were found in the tracked source inventory.

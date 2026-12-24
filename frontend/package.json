@@ -60,10 +60,7 @@
   "scripts": {
     "start": "vite --host 0.0.0.0",
     "build": "vite build",
-    "test": "craco test",
-    "preview": "vite preview --host 0.0.0.0",
-    "start:cra": "craco start",
-    "build:cra": "craco build"
+    "preview": "vite preview --host 0.0.0.0"
   },
   "browserslist": {
     "production": [
