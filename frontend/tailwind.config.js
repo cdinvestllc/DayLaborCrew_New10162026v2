@@ -10,11 +10,10 @@ module.exports = {
       },
       colors: {
         brand: {
-          navy: "#0B1D36",
-          dark: "#12294A",
-          blue: "#26A9E0",
-          yellow: "#E9FF00",
-          sky: "#8CE2FA",
+          navy: "#050A30",
+          dark: "#000C66",
+          blue: "#0000FF",
+          sky: "#7EC8E3",
         },
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
