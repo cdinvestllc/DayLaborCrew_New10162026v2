@@ -10,6 +10,12 @@ The same historical environment file contained administrator test-account passwo
 
 Do not mark the history scan as clean, add a suppression for the confirmed credential, or begin production validation until the exposed credentials have been revoked/rotated. A repository-history rewrite is a separate approved operation; current branch work does not rewrite `main` or other refs.
 
+## Dependency remediation notes
+
+The backend JWT implementation has been migrated from `python-jose` to the already-used `PyJWT` package. The former had a critical algorithm-confusion advisory with no fixed upstream release as of this review; the new implementation explicitly restricts decoding to HS256 and requires `exp`, `iat`, `sub`, and `jti` claims. A focused regression test covers round-trip validation and missing-claim rejection.
+
+The public PyPI audit excludes only the private `emergentintegrations` distribution because it is not resolvable from public PyPI. That vendor package still needs its own vendor/SBOM security review; the audit does not certify it.
+
 ## Required before production go-live
 
 - [ ] Complete authenticated browser smoke tests for crew, contractor, admin, and super-admin roles using isolated beta fixtures.
