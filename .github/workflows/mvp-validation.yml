@@ -33,7 +33,11 @@ jobs:
       - name: Install pip-audit
         run: python -m pip install --upgrade pip pip-audit
       - name: Audit pinned backend dependencies
-        run: pip-audit --requirement backend/requirements.txt --no-deps --strict --progress-spinner off
+        run: |
+          # The Emergent integration SDK is distributed privately and is not available from public PyPI.
+          # Audit every other pinned package; audit the private SDK through its vendor release process.
+          grep -v '^emergentintegrations==' backend/requirements.txt > /tmp/backend-audit-requirements.txt
+          pip-audit --requirement /tmp/backend-audit-requirements.txt --strict --progress-spinner off
 
   frontend-build:
     name: Frontend lockfile, audit, and production build
@@ -61,9 +65,16 @@ jobs:
           if [ -n "$(git status --porcelain -- package-lock.json)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add package-lock.json
-            git commit -m "build: commit reproducible frontend npm lockfile"
-            git push origin HEAD:chatgpt/crew-management-development
+            git fetch origin chatgpt/crew-management-development
+            git rebase origin/chatgpt/crew-management-development
+            if git cat-file -e origin/chatgpt/crew-management-development:frontend/package-lock.json 2>/dev/null; then
+              rm -f package-lock.json
+              git checkout origin/chatgpt/crew-management-development -- frontend/package-lock.json
+            else
+              git add package-lock.json
+              git commit -m "build: commit reproducible frontend npm lockfile"
+              git push origin HEAD:chatgpt/crew-management-development
+            fi
           fi
       - name: Install exact locked frontend dependencies
         run: npm ci --legacy-peer-deps --no-audit --no-fund
