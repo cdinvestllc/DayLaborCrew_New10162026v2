@@ -59,8 +59,17 @@ class ConnectionManager:
                 self.disconnect(user_id)
 
     async def broadcast_new_job(self, job: dict):
-        """Broadcast new job to all connected crew members."""
-        message = {"type": "new_job", "job": {k: v for k, v in job.items() if k != "_id"}}
+        """Broadcast a privacy-safe job preview to connected crew members."""
+        public_job = {k: v for k, v in job.items() if k != "_id"}
+        location = public_job.get("location")
+        if isinstance(location, dict):
+            location = dict(location)
+            location.pop("address", None)
+            if isinstance(location.get("lat"), (int, float)) and isinstance(location.get("lng"), (int, float)):
+                location["lat"] = round(location["lat"], 2)
+                location["lng"] = round(location["lng"], 2)
+            public_job["location"] = location
+        message = {"type": "new_job", "job": public_job}
         for user_id, ws in list(self.connections.items()):
             try:
                 user = await db.users.find_one({"id": user_id, "role": "crew", "is_active": True}, {"_id": 0, "id": 1})
