@@ -139,3 +139,18 @@ def test_public_cms_does_not_expose_unpublished_drafts(monkeypatch):
     assert result["content"] == "This content is being prepared. Check back soon."
     assert result["content"] != "DRAFT INTERNAL CONTENT"
 
+def test_pyjwt_session_tokens_round_trip_and_require_claims():
+    import jwt
+    import auth
+
+    token = auth.create_token({"sub": "test-user", "role": "crew"})
+    payload = auth.decode_token(token)
+    assert payload["sub"] == "test-user"
+    assert payload["role"] == "crew"
+    assert payload["iss"] == auth.ISSUER
+    assert payload["aud"] == auth.AUDIENCE
+
+    incomplete = jwt.decode(token, options={"verify_signature": False}, algorithms=[auth.ALGORITHM])
+    incomplete.pop("jti")
+    incomplete_token = jwt.encode(incomplete, auth.SECRET_KEY, algorithm=auth.ALGORITHM)
+    assert auth.decode_token(incomplete_token) is None
