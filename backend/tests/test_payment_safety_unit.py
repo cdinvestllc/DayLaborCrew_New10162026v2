@@ -8,6 +8,7 @@ import copy
 import os
 import sys
 import pytest
+import types
 from datetime import datetime, timedelta, timezone
 
 # Provide deliberately fake configuration before importing application modules.
@@ -18,6 +19,27 @@ os.environ.setdefault("JWT_EXPIRE_HOURS", "1")
 os.environ.setdefault("TRUSTED_PROXY_HOPS", "0")
 os.environ.setdefault("RESEND_API_KEY", "")
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+
+
+# The hosted runner cannot access Emergent's private integration package.
+# These stubs satisfy import-time annotations only; provider HTTP is mocked below.
+_emergent = types.ModuleType("emergentintegrations")
+_payments = types.ModuleType("emergentintegrations.payments")
+_stripe = types.ModuleType("emergentintegrations.payments.stripe")
+_checkout = types.ModuleType("emergentintegrations.payments.stripe.checkout")
+class _UnusedProviderClass:
+    def __init__(self, *args, **kwargs):
+        raise AssertionError("Provider SDK must not be called in isolated unit tests")
+_checkout.StripeCheckout = _UnusedProviderClass
+_checkout.CheckoutSessionRequest = _UnusedProviderClass
+_checkout.CheckoutSessionResponse = _UnusedProviderClass
+_checkout.CheckoutStatusResponse = _UnusedProviderClass
+sys.modules.update({
+    "emergentintegrations": _emergent,
+    "emergentintegrations.payments": _payments,
+    "emergentintegrations.payments.stripe": _stripe,
+    "emergentintegrations.payments.stripe.checkout": _checkout,
+})
 
 from fastapi import HTTPException
 from routes import payment_routes as payments
