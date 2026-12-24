@@ -52,6 +52,11 @@ jobs:
           grep -q 'admin-ui-style-setting' src/pages/AdminDashboard.jsx
           grep -q 'daylaborcrew-mark.svg' src/components/Navbar.jsx
           grep -q 'daylaborcrew-mark.svg' src/pages/LandingPage.jsx
+          grep -q '<Navbar' src/pages/CrewDashboard.jsx
+          grep -q '<Navbar' src/pages/ContractorDashboard.jsx
+          grep -q '<Navbar' src/pages/AdminDashboard.jsx
+          grep -q '|| "modern"' src/contexts/ThemeContext.jsx
+          grep -q 'uiStyle === "classic"' src/pages/AdminDashboard.jsx
       - name: Build Vite production bundle
         run: npm run build
       - name: Verify preserved PWA artifacts
