@@ -125,3 +125,17 @@ def test_public_settings_endpoint_returns_only_explicit_branding_fields(monkeypa
     assert "stripe_secret_key" not in settings
     assert "paypal_secret" not in settings
 
+def test_public_cms_does_not_expose_unpublished_drafts(monkeypatch):
+    from routes import public_routes
+
+    class FakeCMS:
+        async def find_one(self, query, projection=None):
+            if query.get("published") is True:
+                return None
+            return {"page": "privacy", "published": False, "content": "DRAFT INTERNAL CONTENT"}
+
+    monkeypatch.setattr(public_routes, "db", types.SimpleNamespace(cms=FakeCMS()))
+    result = asyncio.run(public_routes.get_public_cms("privacy"))
+    assert result["content"] == "This content is being prepared. Check back soon."
+    assert result["content"] != "DRAFT INTERNAL CONTENT"
+
