@@ -42,6 +42,10 @@ jobs:
       - name: Check CRA-only references were migrated
         run: |
           ! grep -R -n -E 'process\.env\.REACT_APP_|%PUBLIC_URL%' src index.html
+          ! grep -n 'envPrefix.*REACT_APP_' vite.config.mjs
+          grep -q 'import.meta.env.REACT_APP_BACKEND_URL' vite.config.mjs
+          grep -q 'import.meta.env.REACT_APP_PAYPAL_CLIENT_ID' vite.config.mjs
+          grep -q 'import.meta.env.REACT_APP_VAPID_PUBLIC_KEY' vite.config.mjs
       - name: Build Vite production bundle
         run: npm run build
       - name: Verify preserved PWA artifacts

@@ -22,13 +22,7 @@ The production output is `build/`. The custom PWA service worker remains at `pub
 
 ## Browser-facing environment variables
 
-The migration temporarily preserves the existing public variable names so the Emergent preview environment does not need an immediate variable rename:
-
-- `REACT_APP_BACKEND_URL`: public API origin.
-- `REACT_APP_PAYPAL_CLIENT_ID`: public PayPal client ID.
-- `REACT_APP_VAPID_PUBLIC_KEY`: public VAPID key used for browser push subscription.
-
-Vite exposes only `VITE_*` and `REACT_APP_*` values to browser code. Never place Stripe secrets, PayPal secrets, private VAPID keys, JWT secrets, or other server credentials in either prefix.
+Preferred public browser settings are `VITE_BACKEND_URL`, `VITE_PAYPAL_CLIENT_ID`, and `VITE_VAPID_PUBLIC_KEY`. For compatibility, the Vite config individually bridges only the three exact legacy `REACT_APP_*` names to those public values so existing Emergent settings can continue working during preview validation. The broad `REACT_APP_*` prefix is no longer exposed to the browser. Never put Stripe secrets, PayPal secrets, private VAPID keys, JWT secrets, or other server credentials in browser-prefixed variables.
 
 ## Rollback and legacy tooling
 

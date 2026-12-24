@@ -14,7 +14,7 @@ The browser-facing CRA variables found in source are:
 - `REACT_APP_PAYPAL_CLIENT_ID` (PayPal browser SDK)
 - `REACT_APP_VAPID_PUBLIC_KEY` (public browser push-subscription key)
 
-The CRACO configuration itself reads `process.env.NODE_ENV` and `ENABLE_HEALTH_CHECK`. The migration preserves the existing `REACT_APP_*` variable names and exposes only `VITE_*` and `REACT_APP_*` prefixes through Vite. These prefixes must contain public browser configuration only. Server credentials must never use either prefix.
+The CRACO configuration itself reads `process.env.NODE_ENV` and `ENABLE_HEALTH_CHECK`. Vite now exposes only its default `VITE_*` prefix. During transition, the config reads the three exact legacy `REACT_APP_*` names server-side and explicitly defines only those three public values for the existing source references. Arbitrary `REACT_APP_*` values are not exposed to browser code. Never use browser-prefixed variables for server credentials.
 
 The old HTML entry `frontend/public/index.html` contained two `%PUBLIC_URL%` placeholders, the root mount, PWA manifest/icon references, the Emergent script, PostHog initialization, and service-worker registration. It has been moved to Vite's root entry `frontend/index.html`; public paths are root-relative and the React module entry is explicit.
 
@@ -27,7 +27,7 @@ No repository deployment manifest was found for Docker, Vercel, Netlify, Render,
 ## Implemented on the isolated branch
 
 - Added Vite 8 and the React plugin.
-- Added `vite.config.mjs` with React support, the `@` source alias, existing public environment prefixes, host/port settings, and production output to `build/`.
+- Added `vite.config.mjs` with React support, the `@` source alias, Vite's default `VITE_*` exposure, explicit compatibility definitions for the three known public legacy settings, host/port settings, and production output to `build/`.
 - Moved the HTML entry from `public/index.html` to `frontend/index.html`; preserved the existing app metadata, Emergent script, PostHog bootstrap, manifest/icon links, and `/sw.js` registration.
 - Renamed JSX-bearing `src/App.js` and `src/index.js` to `.jsx` extensions so Vite/Rolldown parses the legacy JSX syntax correctly.
 - Replaced CRA `process.env.REACT_APP_*` references in the inventoried source files with `import.meta.env.REACT_APP_*`, while preserving the configured variable names.

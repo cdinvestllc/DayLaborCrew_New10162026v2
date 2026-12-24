@@ -104,9 +104,14 @@ export default defineConfig(({ mode }) => {
   return {
     root: frontendRoot,
     envDir: frontendRoot,
-    // Preserve existing browser-facing CRA variable names during the migration.
-    // Only VITE_* and REACT_APP_* variables are exposed to client code.
-    envPrefix: ["VITE_", "REACT_APP_"],
+    // Vite's default VITE_ prefix is the only automatically exposed prefix.
+    // Explicitly bridge only the three known public legacy names; arbitrary
+    // REACT_APP_* values (including accidentally misnamed secrets) stay server-side.
+    define: {
+      "import.meta.env.REACT_APP_BACKEND_URL": JSON.stringify(env.VITE_BACKEND_URL || env.REACT_APP_BACKEND_URL || ""),
+      "import.meta.env.REACT_APP_PAYPAL_CLIENT_ID": JSON.stringify(env.VITE_PAYPAL_CLIENT_ID || env.REACT_APP_PAYPAL_CLIENT_ID || ""),
+      "import.meta.env.REACT_APP_VAPID_PUBLIC_KEY": JSON.stringify(env.VITE_VAPID_PUBLIC_KEY || env.REACT_APP_VAPID_PUBLIC_KEY || ""),
+    },
     plugins,
     resolve: {
       alias: {
