@@ -2,6 +2,14 @@
 
 This checklist is the release gate for TheDayLaborers. Keep the current beta test accounts and their test-only login documentation available throughout beta testing and the final production-validation cycle. **Do not remove the documented test accounts before final production validations are complete.** Immediately after those validations pass, remove the test accounts and delete the test credentials from repository documentation before production go-live. Confirm the accounts cannot authenticate after cleanup.
 
+## Historical credential exposure — urgent rotation required
+
+A full-history Gitleaks scan identified a historical `backend/.env` entry containing a VAPID private key. The current branch no longer contains that environment file, but removing it from the current tree does not remove it from Git history. Treat that private key as compromised: revoke/replace the VAPID key pair in the private environment configuration, update the public VAPID key served to clients, and plan for push-subscription re-registration. Do not paste replacement keys into GitHub comments or chat.
+
+The same historical environment file contained administrator test-account password values. Keep the beta accounts active as agreed, but change their passwords immediately and update the private test credential store; do not reuse those historical passwords. Review the historical payment-provider test configuration and rotate any credential that was real or reused elsewhere.
+
+Do not mark the history scan as clean, add a suppression for the confirmed credential, or begin production validation until the exposed credentials have been revoked/rotated. A repository-history rewrite is a separate approved operation; current branch work does not rewrite `main` or other refs.
+
 ## Required before production go-live
 
 - [ ] Complete authenticated browser smoke tests for crew, contractor, admin, and super-admin roles using isolated beta fixtures.
