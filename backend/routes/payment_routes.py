@@ -826,37 +826,50 @@ async def verified_contractor_status(session_id: str, request: Request, current_
             raise HTTPException(status_code=404, detail="Payment not found")
         await verify_stripe_session(session_id, tx)
 
-    paid_tx = None
     if status.payment_status == "paid":
-        paid_tx = await db.payment_transactions.find_one_and_update(
-            {"session_id": session_id, "plan": "verified_contractor", "payment_status": {"$ne": "paid"}},
-            {"$set": {"payment_status": "paid", "updated_at": now_str()}})
-    if paid_tx:
-        user_id = paid_tx["user_id"]
-        target = await db.users.find_one({"id": user_id}, {"_id": 0, "verified_expires_at": 1}) or {}
         now = datetime.now(timezone.utc)
-        current = _parse_dt(target.get("verified_expires_at"))
-        new_expiry = (max(current, now) if current else now) + timedelta(days=365)
-        await db.users.update_one(
-            {"id": user_id},
-            {"$set": {"is_verified_contractor": True, "verified_at": now_str(), "verified_expires_at": new_expiry.isoformat(),
-                      "verification_expired": False}}
-        )
-        # Send confirmation email (fire & forget)
-        try:
-            from utils.email_utils import send_verified_contractor_email
-            paid_user = await db.users.find_one({"id": user_id}, {"_id": 0, "email": 1, "name": 1, "company_name": 1})
-            if paid_user:
-                settings = await db.settings.find_one({}, {"_id": 0})
-                fee = float((settings or {}).get("verified_contractor_fee", DEFAULT_VERIFIED_FEE))
-                await send_verified_contractor_email(
-                    email=paid_user["email"],
-                    name=paid_user["name"],
-                    company_name=paid_user.get("company_name", ""),
-                    fee=fee
+        paid_tx = await db.payment_transactions.find_one_and_update(
+            {"session_id": session_id, "plan": "verified_contractor",
+             "$or": [
+                 {"payment_status": "pending"},
+                 {"payment_status": "processing", "processing_started_at": {"$lt": (now - timedelta(minutes=10)).isoformat()}},
+             ]},
+            {"$set": {"payment_status": "processing", "processing_started_at": now.isoformat()}})
+        if paid_tx:
+            try:
+                user_id = paid_tx["user_id"]
+                target = await db.users.find_one({"id": user_id}, {"_id": 0, "verified_expires_at": 1}) or {}
+                current = _parse_dt(target.get("verified_expires_at"))
+                new_expiry = (max(current, now) if current else now) + timedelta(days=365)
+                await db.users.update_one(
+                    {"id": user_id},
+                    {"$set": {"is_verified_contractor": True, "verified_at": now_str(), "verified_expires_at": new_expiry.isoformat(),
+                              "verification_expired": False}}
                 )
-        except Exception:
-            pass
+                await db.payment_transactions.update_one(
+                    {"session_id": session_id, "payment_status": "processing"},
+                    {"$set": {"payment_status": "paid", "updated_at": now_str()},
+                     "$unset": {"processing_started_at": ""}})
+                try:
+                    from utils.email_utils import send_verified_contractor_email
+                    paid_user = await db.users.find_one({"id": user_id}, {"_id": 0, "email": 1, "name": 1, "company_name": 1})
+                    if paid_user:
+                        settings = await db.settings.find_one({}, {"_id": 0})
+                        fee = float((settings or {}).get("verified_contractor_fee", DEFAULT_VERIFIED_FEE))
+                        await send_verified_contractor_email(
+                            email=paid_user["email"], name=paid_user["name"],
+                            company_name=paid_user.get("company_name", ""), fee=fee)
+                except Exception:
+                    logger.exception("Verified-contractor confirmation email failed")
+            except Exception:
+                await db.payment_transactions.update_one(
+                    {"session_id": session_id, "payment_status": "processing"},
+                    {"$set": {"payment_status": "pending"}, "$unset": {"processing_started_at": ""}})
+                raise
+        else:
+            latest = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
+            if not latest or latest.get("payment_status") != "paid":
+                raise HTTPException(status_code=409, detail="Verification payment fulfillment is already in progress")
 
     return {"status": status.status, "payment_status": status.payment_status}
 
@@ -880,7 +893,9 @@ async def _stripe_checkout(request: Request, origin: str, amount: float, success
 def _origin(request: Request, body: dict) -> str:
     from urllib.parse import urlparse
     origin = (body or {}).get("origin_url") or ""
-    allowed = [o.strip().strip('"').rstrip("/") for o in os.environ["CORS_ORIGINS"].split(",")]
+    allowed = [o.strip().strip('"').rstrip("/") for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()]
+    if not allowed:
+        raise HTTPException(status_code=503, detail="No trusted application origin is configured")
     parsed = urlparse(origin)
     origin = f"{parsed.scheme}://{parsed.netloc}" if parsed.scheme in ("http", "https") and parsed.netloc else ""
     if origin not in allowed:
@@ -921,13 +936,34 @@ async def contact_unlock_status(session_id: str, request: Request, current_user:
         if status.payment_status != "paid":
             return {"payment_status": status.payment_status}
         await verify_stripe_session(session_id, tx)
-        tx = await db.payment_transactions.find_one_and_update(
-            {"session_id": session_id, "payment_status": {"$ne": "paid"}},
-            {"$set": {"payment_status": "paid", "updated_at": now_str()}}) or tx
-        await db.contact_unlocks.update_one(
-            {"buyer_id": tx["user_id"], "target_id": tx["target_id"]},
-            {"$setOnInsert": {"buyer_id": tx["user_id"], "target_id": tx["target_id"], "session_id": session_id, "paid_at": now_str()}},
-            upsert=True)
+        now = datetime.now(timezone.utc)
+        claim = await db.payment_transactions.find_one_and_update(
+            {"session_id": session_id, "plan": "contact_unlock",
+             "$or": [
+                 {"payment_status": "pending"},
+                 {"payment_status": "processing", "processing_started_at": {"$lt": (now - timedelta(minutes=10)).isoformat()}},
+             ]},
+            {"$set": {"payment_status": "processing", "processing_started_at": now.isoformat()}})
+        if claim:
+            try:
+                await db.contact_unlocks.update_one(
+                    {"buyer_id": claim["user_id"], "target_id": claim["target_id"]},
+                    {"$setOnInsert": {"buyer_id": claim["user_id"], "target_id": claim["target_id"],
+                                      "session_id": session_id, "paid_at": now_str()}},
+                    upsert=True)
+                await db.payment_transactions.update_one(
+                    {"session_id": session_id, "payment_status": "processing"},
+                    {"$set": {"payment_status": "paid", "updated_at": now_str()},
+                     "$unset": {"processing_started_at": ""}})
+            except Exception:
+                await db.payment_transactions.update_one(
+                    {"session_id": session_id, "payment_status": "processing"},
+                    {"$set": {"payment_status": "pending"}, "$unset": {"processing_started_at": ""}})
+                raise
+        else:
+            latest = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
+            if not latest or latest.get("payment_status") != "paid":
+                raise HTTPException(status_code=409, detail="Contact unlock fulfillment is already in progress")
     return {"payment_status": "paid", "target_id": tx["target_id"]}
 
 
@@ -1000,25 +1036,49 @@ async def guest_job_status(session_id: str, request: Request):
     if status.payment_status != "paid":
         return {"payment_status": status.payment_status, "published": False}
     await verify_stripe_session(session_id, tx)
-    job_id = str(uuid.uuid4())
+    now = datetime.now(timezone.utc)
+    existing_job_id = guest.get("job_id")
+    job_id = existing_job_id or str(uuid.uuid4())
     claimed = await db.guest_jobs.find_one_and_update(
-        {"id": guest["id"], "status": "pending_payment"}, {"$set": {"status": "published", "job_id": job_id, "paid_at": now_str()}})
-    if claimed:
-        await db.payment_transactions.update_one({"session_id": session_id}, {"$set": {"payment_status": "paid", "updated_at": now_str()}})
-        job = guest["job"]
-        job_doc = {
-            "id": job_id, "contractor_id": f"guest:{guest['id']}", "contractor_name": guest["contact"]["name"],
-            "contractor_photo": None, "is_guest_post": True, "guest_job_id": guest["id"],
-            "title": job["title"], "description": job["description"], "trade": job["trade"],
-            "crew_needed": job["crew_needed"], "crew_accepted": [], "start_time": job["start_time"],
-            "end_time": job.get("end_time"), "pay_rate": job["pay_rate"], "location": guest["location"],
-            "status": "open", "is_emergency": False, "created_at": now_str(), "completed_at": None,
-            "rated_crew": [], "rated_by_crew": [], "invited_crew": [], "images": [],
-        }
-        await db.jobs.insert_one(job_doc)
-        try:
-            from routes.ws_routes import manager
-            await manager.broadcast_new_job({k: v for k, v in job_doc.items() if k != "_id"})
-        except Exception:
-            pass
-    return {"payment_status": "paid", "published": True, "job_id": job_id if claimed else (await db.guest_jobs.find_one({"id": guest["id"]}))["job_id"]}
+        {"id": guest["id"], "$or": [
+            {"status": "pending_payment"},
+            {"status": "publishing", "processing_started_at": {"$lt": (now - timedelta(minutes=10)).isoformat()}},
+        ]},
+        {"$set": {"status": "publishing", "job_id": job_id, "processing_started_at": now.isoformat()}})
+    if not claimed:
+        latest = await db.guest_jobs.find_one({"id": guest["id"]}, {"_id": 0})
+        if latest and latest.get("status") == "published":
+            return {"payment_status": "paid", "published": True, "job_id": latest["job_id"]}
+        return {"payment_status": "paid", "published": False, "processing": True}
+
+    job = claimed["job"]
+    job_doc = {
+        "id": job_id, "contractor_id": f"guest:{guest['id']}", "contractor_name": claimed["contact"]["name"],
+        "contractor_photo": None, "is_guest_post": True, "guest_job_id": guest["id"],
+        "title": job["title"], "description": job["description"], "trade": job["trade"],
+        "crew_needed": job["crew_needed"], "crew_accepted": [], "start_time": job["start_time"],
+        "end_time": job.get("end_time"), "pay_rate": job["pay_rate"], "location": claimed["location"],
+        "status": "open", "is_emergency": False, "created_at": claimed.get("created_at", now_str()),
+        "completed_at": None, "rated_crew": [], "rated_by_crew": [], "invited_crew": [], "images": [],
+    }
+    try:
+        inserted = await db.jobs.update_one({"id": job_id}, {"$setOnInsert": job_doc}, upsert=True)
+        await db.guest_jobs.update_one(
+            {"id": guest["id"], "status": "publishing"},
+            {"$set": {"status": "published", "paid_at": now_str()},
+             "$unset": {"processing_started_at": ""}})
+        await db.payment_transactions.update_one(
+            {"session_id": session_id}, {"$set": {"payment_status": "paid", "updated_at": now_str()}})
+        if getattr(inserted, "upserted_id", None):
+            try:
+                from routes.ws_routes import manager
+                await manager.broadcast_new_job(job_doc)
+            except Exception:
+                logger.exception("Guest job created but WebSocket broadcast failed")
+    except Exception:
+        await db.guest_jobs.update_one(
+            {"id": guest["id"], "status": "publishing"},
+            {"$set": {"status": "pending_payment"}, "$unset": {"processing_started_at": ""}})
+        logger.exception("Guest job publication failed; safe retry remains available")
+        raise
+    return {"payment_status": "paid", "published": True, "job_id": job_id}
