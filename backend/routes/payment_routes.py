@@ -138,6 +138,10 @@ async def get_owned_tx(session_id: str, user: dict) -> dict | None:
 def now_str():
     return datetime.now(timezone.utc).isoformat()
 
+def require_stripe_configured():
+    if not STRIPE_API_KEY:
+        raise HTTPException(status_code=503, detail="Stripe is not configured")
+
 
 async def resolve_plan_price(plan: str) -> dict:
     """Get plan with DB-overridden prices."""
@@ -235,6 +239,7 @@ async def _validate_plan_for_user(plan: str, user: dict):
 
 @router.post("/stripe/create-session")
 async def stripe_create_session(data: CheckoutRequest, current_user: dict = Depends(get_current_user)):
+    require_stripe_configured()
     await _validate_plan_for_user(data.plan, current_user)
 
     plan_info = await resolve_plan_price(data.plan)
@@ -278,6 +283,7 @@ async def stripe_create_session(data: CheckoutRequest, current_user: dict = Depe
 
 @router.get("/stripe/status/{session_id}")
 async def stripe_payment_status(session_id: str, request: Request, current_user: dict = Depends(get_current_user)):
+    require_stripe_configured()
     stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url=f"{str(request.base_url)}api/payments/stripe/webhook")
 
     # Check if already processed
@@ -307,6 +313,7 @@ async def fulfill_subscription_tx(session_id: str):
 
 @router.post("/stripe/webhook")
 async def stripe_webhook(request: Request):
+    require_stripe_configured()
     try:
         body = await request.body()
         stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url="")
@@ -435,6 +442,7 @@ BOOST_DURATION_DAYS = 7
 
 @router.post("/boost/stripe/{job_id}")
 async def boost_job_stripe(job_id: str, request: Request, current_user: dict = Depends(get_current_user)):
+    require_stripe_configured()
     job = await db.jobs.find_one({"id": job_id})
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
@@ -573,6 +581,7 @@ async def boost_paypal_capture(order_id: str, job_id: str, current_user: dict = 
 
 @router.post("/verified-contractor/create-session")
 async def create_verified_contractor_session(request: Request, current_user: dict = Depends(get_current_user)):
+    require_stripe_configured()
     if current_user.get("role") != "contractor":
         raise HTTPException(status_code=403, detail="Only contractors can purchase verification")
     expires = _parse_dt(current_user.get("verified_expires_at"))
@@ -678,6 +687,7 @@ async def get_verified_fee():
 # ─── Contact Unlock ($2.99, Stripe) ──────────────────────────────────────────
 
 async def _stripe_checkout(request: Request, origin: str, amount: float, success_url: str, cancel_url: str, metadata: dict):
+    require_stripe_configured()
     stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url=f"{origin}/api/payments/stripe/webhook")
     return await stripe.create_checkout_session(CheckoutSessionRequest(
         amount=float(amount), currency="usd", success_url=success_url, cancel_url=cancel_url, metadata=metadata))
