@@ -57,7 +57,7 @@ jobs:
       - name: Verify committed npm lockfile
         run: test -f package-lock.json
       - name: Apply semver-compatible npm security updates to lockfile
-        run: npm audit fix --package-lock-only --legacy-peer-deps --no-fund
+        run: npm audit fix --package-lock-only --legacy-peer-deps --no-fund || echo "Safe lockfile fixes attempted; remaining advisories are reported by the audit step."
       - name: Install exact locked frontend dependencies
         id: install-deps
         run: npm ci --legacy-peer-deps --no-audit --no-fund
