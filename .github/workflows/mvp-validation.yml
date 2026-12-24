@@ -33,7 +33,7 @@ jobs:
       - name: Install pip-audit
         run: python -m pip install --upgrade pip pip-audit
       - name: Audit pinned backend dependencies
-        run: pip-audit --requirement backend/requirements.txt --strict --progress-spinner off
+        run: pip-audit --requirement backend/requirements.txt --no-deps --strict --progress-spinner off
 
   frontend-build:
     name: Frontend lockfile, audit, and production build
@@ -81,10 +81,17 @@ jobs:
           fetch-depth: 0
       - name: Scan all reachable Git history with Gitleaks
         run: |
+          mkdir -p "$RUNNER_TEMP/gitleaks"
+          scan_status=0
           docker run --rm \
             -v "$PWD:/repo" \
+            -v "$RUNNER_TEMP/gitleaks:/out" \
             ghcr.io/gitleaks/gitleaks:v8.24.3 \
-            git /repo --redact --log-opts="--all"
+            git /repo --redact --report-format json --report-path /out/report.json --log-opts="--all" || scan_status=$?
+          if [ -f "$RUNNER_TEMP/gitleaks/report.json" ]; then
+            jq -r '.[] | [.RuleID, .File, (.StartLine|tostring), .Commit, .Author, .Message] | @tsv' "$RUNNER_TEMP/gitleaks/report.json"
+          fi
+          exit "$scan_status"
 
   backend-payment-unit-tests:
     name: Isolated backend and payment tests
