@@ -246,8 +246,13 @@ async def start_job(job_id: str, current_user: dict = Depends(get_current_user))
         raise HTTPException(status_code=404, detail="Job not found")
     if job["contractor_id"] != current_user["id"] and current_user.get("role") not in ("admin", "super_admin"):
         raise HTTPException(status_code=403, detail="Only the contractor can start this job")
-    if not job.get("crew_accepted"):
-        raise HTTPException(status_code=400, detail="At least one crew member must accept before starting")
+    accepted_count = len(job.get("crew_accepted", []))
+    required_count = int(job.get("crew_needed", 1))
+    if accepted_count < required_count:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Job needs {required_count} crew members but only {accepted_count} have accepted",
+        )
     result = await db.jobs.update_one({"id": job_id, "status": {"$in": ["open", "fulfilled"]}},
                                       {"$set": {"status": "in_progress", "started_at": now_str()}})
     if result.modified_count == 0:
