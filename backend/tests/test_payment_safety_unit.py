@@ -24,6 +24,12 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 # The hosted runner cannot access Emergent's private integration package.
 # These stubs satisfy import-time annotations only; provider HTTP is mocked below.
 _emergent = types.ModuleType("emergentintegrations")
+_emergent.__path__ = []
+_llm = types.ModuleType("emergentintegrations.llm")
+_llm.__path__ = []
+_chat = types.ModuleType("emergentintegrations.llm.chat")
+_chat.LlmChat = object
+_chat.UserMessage = object
 _payments = types.ModuleType("emergentintegrations.payments")
 _stripe = types.ModuleType("emergentintegrations.payments.stripe")
 _checkout = types.ModuleType("emergentintegrations.payments.stripe.checkout")
@@ -36,6 +42,8 @@ _checkout.CheckoutSessionResponse = _UnusedProviderClass
 _checkout.CheckoutStatusResponse = _UnusedProviderClass
 sys.modules.update({
     "emergentintegrations": _emergent,
+    "emergentintegrations.llm": _llm,
+    "emergentintegrations.llm.chat": _chat,
     "emergentintegrations.payments": _payments,
     "emergentintegrations.payments.stripe": _stripe,
     "emergentintegrations.payments.stripe.checkout": _checkout,
