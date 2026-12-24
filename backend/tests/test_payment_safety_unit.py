@@ -506,3 +506,38 @@ def test_checkout_origin_is_restricted_to_configured_application_origins(monkeyp
     # An attacker-controlled origin cannot become the PayPal approval return URL.
     assert payments._origin(None, {"origin_url": "https://attacker.example/phishing"}) == "https://beta.example.com"
 
+@pytest.mark.parametrize(
+    "tx,metadata",
+    [
+        ({"user_id": "u1", "plan": "verified_contractor", "amount": 39.99, "currency": "usd"},
+         {"user_id": "u1", "type": "verified_contractor"}),
+        ({"user_id": "u1", "plan": "contact_unlock", "target_id": "target-1", "amount": 2.99, "currency": "usd"},
+         {"user_id": "u1", "type": "contact_unlock", "target_id": "target-1"}),
+        ({"user_id": None, "guest_job_id": "guest-1", "plan": "guest_job", "amount": 9.99, "currency": "usd"},
+         {"type": "guest_job", "guest_job_id": "guest-1"}),
+    ],
+)
+def test_stripe_non_subscription_payment_types_reconcile_metadata(monkeypatch, tx, metadata):
+    payload = {
+        "payment_status": "paid",
+        "currency": tx["currency"],
+        "amount_total": int(round(tx["amount"] * 100)),
+        "metadata": metadata,
+    }
+    monkeypatch.setattr(payments, "STRIPE_API_KEY", "sk_test_not_a_real_key")
+    monkeypatch.setattr(payments.httpx, "AsyncClient", lambda **kwargs: FakeHttpClient(payload))
+    assert run(payments.verify_stripe_session("cs_test_special", tx)) == payload
+
+
+def test_stripe_contact_unlock_rejects_wrong_target_metadata(monkeypatch):
+    tx = {"user_id": "u1", "plan": "contact_unlock", "target_id": "target-1", "amount": 2.99, "currency": "usd"}
+    payload = {
+        "payment_status": "paid", "currency": "usd", "amount_total": 299,
+        "metadata": {"user_id": "u1", "type": "contact_unlock", "target_id": "different-target"},
+    }
+    monkeypatch.setattr(payments, "STRIPE_API_KEY", "sk_test_not_a_real_key")
+    monkeypatch.setattr(payments.httpx, "AsyncClient", lambda **kwargs: FakeHttpClient(payload))
+    with pytest.raises(HTTPException) as exc:
+        run(payments.verify_stripe_session("cs_test_special", tx))
+    assert exc.value.status_code == 409
+
