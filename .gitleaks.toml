@@ -1,0 +1,10 @@
+title = "TheDayLaborers Gitleaks configuration"
+
+[[allowlists]]
+description = "Reviewed public service-worker cache namespace and public API route literals; these are not credentials."
+paths = ['''frontend/public/sw\.js''']
+regexTarget = "line"
+regexes = [
+  '''^\s*const API_CACHE = "daylaborers-public-api-v3";$''',
+  '''^\s*"/api/public/verified-contractors",$'''
+]
