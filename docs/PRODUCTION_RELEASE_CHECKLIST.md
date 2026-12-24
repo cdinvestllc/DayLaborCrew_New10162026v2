@@ -16,6 +16,12 @@ The backend JWT implementation has been migrated from `python-jose` to the alrea
 
 The public PyPI audit excludes only the private `emergentintegrations` distribution because it is not resolvable from public PyPI. That vendor package still needs its own vendor/SBOM security review; the audit does not certify it.
 
+
+
+### Pillow upstream fix not yet published
+
+The dependency audit run on 2026-12-24 could not install the pinned `pillow==13.1.0`: PyPI currently exposes `13.0.0` as the latest released version, while Pillow's upstream release notes still label `13.1.0` as unreleased. Do not pin an unreleased version. `13.0.0` is restored here solely to keep dependency installation reproducible; it remains affected by CVE-2026-137940, so the Python audit must remain a release blocker until the fixed upstream release is published and adopted. Do not suppress this advisory or claim the Python dependency audit is clean. See the upstream Pillow release notes and release tracking issue.
+
 ## Required before production go-live
 
 - [ ] Complete authenticated browser smoke tests for crew, contractor, admin, and super-admin roles using isolated beta fixtures.
