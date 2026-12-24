@@ -12,7 +12,8 @@ from typing import Optional, Dict
 from dotenv import load_dotenv
 from fastapi import HTTPException, Depends, Request, Response, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from jose import JWTError, jwt
+import jwt
+from jwt.exceptions import PyJWTError
 from passlib.context import CryptContext
 from slowapi import Limiter
 
@@ -115,9 +116,9 @@ def decode_token(token: str) -> Optional[Dict]:
     try:
         payload = jwt.decode(
             token, SECRET_KEY, algorithms=[ALGORITHM], audience=AUDIENCE, issuer=ISSUER,
-            options={"require_exp": True, "require_iat": True, "require_sub": True, "require_jti": True},
+            options={"require": ["exp", "iat", "sub", "jti"]},
         )
-    except JWTError:
+    except PyJWTError:
         return None
     if payload.get("typ") != "access" or payload.get("role") not in ROLES:
         return None
