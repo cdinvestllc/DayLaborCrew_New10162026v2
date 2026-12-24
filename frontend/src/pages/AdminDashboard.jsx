@@ -192,7 +192,7 @@ function JobsTab() {
     setLoading(false);
   }, []);
 
-  useEffect(() => { fetchJobs(1, search, statusFilter, tradeFilter); }, []);
+  useEffect(() => { fetchJobs(1, search, statusFilter, tradeFilter); }, [fetchJobs, search, statusFilter, tradeFilter]);
 
   const deleteJob = async (jobId, title) => {
     if (!window.confirm(`Delete job "${title}"?`)) return;
@@ -726,16 +726,16 @@ function AdsTab() {
   const [filter, setFilter] = useState("pending");
   const [loading, setLoading] = useState(true);
 
-  const fetchAds = async (status = filter) => {
+  const fetchAds = useCallback(async (status = filter) => {
     setLoading(true);
     try {
       const res = await axios.get(`${API}/advertisers/admin/ads${status ? `?status=${status}` : ""}`);
       setAds(res.data);
     } catch { toast.error("Failed to load ads"); }
     setLoading(false);
-  };
+  }, [filter]);
 
-  useEffect(() => { fetchAds(filter); }, [filter]);
+  useEffect(() => { fetchAds(filter); }, [fetchAds, filter]);
 
   const approve = async (id) => {
     await axios.post(`${API}/advertisers/admin/ads/${id}/approve`);
@@ -1917,7 +1917,7 @@ export default function AdminDashboard() {
       setLoading(false);
     };
     load();
-  }, [tab]);
+  }, [tab, fetchAnalytics, fetchUsers, fetchPayments, fetchSettings, userPage, userSearch, userRoleFilter, userStatusFilter]);
 
   const suspendUser = async (userId, isActive) => {
     try {
