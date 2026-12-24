@@ -25,42 +25,49 @@ async def create_job(data: JobCreate, current_user: dict = Depends(get_current_u
     from routes.payment_routes import consume_job_post_credit
     await consume_job_post_credit(current_user)
 
-    coords = valid_coords(data.lat, data.lng)
-    if coords:
-        location = {"address": data.address, "lat": coords[0], "lng": coords[1], "city": data.city or "", "state": data.state or ""}
-    else:
-        location = await geocode_address(data.address)
-    if not location:
+    try:
+        coords = valid_coords(data.lat, data.lng)
+        if coords:
+            location = {"address": data.address, "lat": coords[0], "lng": coords[1], "city": data.city or "", "state": data.state or ""}
+        else:
+            location = await geocode_address(data.address)
+        if not location:
+            raise HTTPException(status_code=400, detail="We couldn't locate that address. Please pick a suggested address.")
+        images = _validated_job_images(data.images, current_user["id"])
+    
+        job_doc = {
+            "id": str(uuid.uuid4()),
+            "contractor_id": current_user["id"],
+            "contractor_name": current_user.get("company_name") or current_user["name"],
+            "contractor_photo": current_user.get("logo") or current_user.get("profile_photo"),
+            "title": data.title,
+            "description": data.description,
+            "trade": data.trade,
+            "crew_needed": data.crew_needed,
+            "crew_accepted": [],
+            "start_time": data.start_time,
+            "end_time": data.end_time,
+            "pay_rate": data.pay_rate,
+            "location": location,
+            "status": "open",
+            "is_emergency": data.is_emergency,
+            "created_at": now_str(),
+            "completed_at": None,
+            "rated_crew": [],
+            "rated_by_crew": [],
+            "invited_crew": [],
+            "images": images,
+        }
+    
+        await db.jobs.insert_one(job_doc)
+    except Exception:
+        # A failed validation, geocoding, or database insert must not consume a paid job-post credit.
         from routes.payment_routes import refund_job_post_credit
-        await refund_job_post_credit(current_user)
-        raise HTTPException(status_code=400, detail="We couldn't locate that address. Please pick a suggested address.")
-    images = _validated_job_images(data.images, current_user["id"])
-
-    job_doc = {
-        "id": str(uuid.uuid4()),
-        "contractor_id": current_user["id"],
-        "contractor_name": current_user.get("company_name") or current_user["name"],
-        "contractor_photo": current_user.get("logo") or current_user.get("profile_photo"),
-        "title": data.title,
-        "description": data.description,
-        "trade": data.trade,
-        "crew_needed": data.crew_needed,
-        "crew_accepted": [],
-        "start_time": data.start_time,
-        "end_time": data.end_time,
-        "pay_rate": data.pay_rate,
-        "location": location,
-        "status": "open",
-        "is_emergency": data.is_emergency,
-        "created_at": now_str(),
-        "completed_at": None,
-        "rated_crew": [],
-        "rated_by_crew": [],
-        "invited_crew": [],
-        "images": images,
-    }
-
-    await db.jobs.insert_one(job_doc)
+        try:
+            await refund_job_post_credit(current_user)
+        except Exception:
+            logger.exception("Failed to refund job-post credit after job creation failure")
+        raise
 
     # Broadcast via WebSocket
     try:
