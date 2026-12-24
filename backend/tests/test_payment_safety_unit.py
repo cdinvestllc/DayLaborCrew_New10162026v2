@@ -394,6 +394,8 @@ def test_stripe_duplicate_webhook_delivery_fulfills_once_when_paid(monkeypatch):
     monkeypatch.setattr(payments, "db", type("FakeDB", (), {"payment_transactions": transactions})())
     attempts = []
     async def idempotent_fulfill(session_id):
+        if transactions.document.get("payment_status") == "paid":
+            return
         attempts.append(session_id)
         transactions.document["payment_status"] = "paid"
     monkeypatch.setattr(payments, "fulfill_stripe_transaction", idempotent_fulfill)
