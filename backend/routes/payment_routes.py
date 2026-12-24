@@ -333,6 +333,40 @@ async def verify_stripe_session(session_id: str, tx: dict) -> dict:
     return session
 
 
+async def fulfill_paypal_subscription_tx(session_id: str):
+    """Idempotently fulfill a PayPal subscription after the capture response is reconciled."""
+    now = datetime.now(timezone.utc)
+    claim = await db.payment_transactions.find_one_and_update(
+        {"session_id": session_id, "payment_method": "paypal", "plan": {"$in": list(PLANS)},
+         "$or": [
+             {"payment_status": "pending"},
+             {"payment_status": "processing", "processing_started_at": {"$lt": (now - timedelta(minutes=10)).isoformat()}},
+         ]},
+        {"$set": {"payment_status": "processing", "processing_started_at": now.isoformat()}},
+    )
+    if not claim:
+        latest = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
+        if latest and latest.get("payment_status") == "paid":
+            return
+        raise HTTPException(status_code=409, detail="Payment fulfillment is already in progress")
+    try:
+        await update_subscription(
+            claim["user_id"], claim["plan"], PLANS[claim["plan"]]["days"], "paypal",
+            claim.get("amount", 0), claim.get("coupon_code")
+        )
+        await db.payment_transactions.update_one(
+            {"session_id": session_id, "payment_status": "processing"},
+            {"$set": {"payment_status": "paid", "updated_at": now_str()}, "$unset": {"processing_started_at": ""}},
+        )
+    except Exception:
+        await db.payment_transactions.update_one(
+            {"session_id": session_id, "payment_status": "processing"},
+            {"$set": {"payment_status": "pending"}, "$unset": {"processing_started_at": ""}},
+        )
+        logger.exception("PayPal transaction fulfillment failed; transaction returned to pending")
+        raise
+
+
 async def fulfill_stripe_transaction(session_id: str):
     """Idempotently grant a subscription or job boost after provider reconciliation."""
     tx = await db.payment_transactions.find_one({"session_id": session_id, "payment_method": "stripe"}, {"_id": 0})
@@ -481,10 +515,18 @@ async def paypal_capture(order_id: str, plan: str, current_user: dict = Depends(
 
     status = result.get("status")
     captured = (result.get("purchase_units") or [{}])[0].get("payments", {}).get("captures", [{}])[0].get("amount", {})
-    if status == "COMPLETED" and abs(float(captured.get("value", 0)) - float(tx.get("amount", 0))) < 0.01:
-        await fulfill_subscription_tx(order_id)
-    elif status == "COMPLETED":
-        logger.error(f"PayPal capture amount mismatch for order {order_id}")
+    if status == "COMPLETED":
+        captured_value = float(captured.get("value", 0))
+        captured_currency = str(captured.get("currency_code", "")).lower()
+        if captured_currency != str(tx.get("currency", "usd")).lower():
+            logger.error("PayPal capture currency mismatch for order %s", order_id)
+            raise HTTPException(status_code=409, detail="PayPal capture currency does not match transaction")
+        if abs(captured_value - float(tx.get("amount", 0))) >= 0.01:
+            logger.error("PayPal capture amount mismatch for order %s", order_id)
+            raise HTTPException(status_code=409, detail="PayPal capture amount does not match transaction")
+        if (result.get("purchase_units") or [{}])[0].get("reference_id") != f"{tx.get('user_id')}_{tx.get('plan')}":
+            raise HTTPException(status_code=409, detail="PayPal order owner or plan does not match transaction")
+        await fulfill_paypal_subscription_tx(order_id)
 
     return {"status": status, "order_id": order_id}
 
@@ -570,11 +612,7 @@ async def boost_stripe_status(session_id: str, request: Request, current_user: d
     if status.metadata.get("user_id") not in (None, current_user["id"]) and current_user.get("role") not in ("admin", "super_admin"):
         raise HTTPException(status_code=404, detail="Payment not found")
     if status.payment_status == "paid":
-        job_id = status.metadata.get("job_id") or (tx.get("job_id") if tx else None)
-        if job_id:
-            boost_until = (datetime.now(timezone.utc) + timedelta(days=BOOST_DURATION_DAYS)).isoformat()
-            await db.jobs.update_one({"id": job_id}, {"$set": {"is_featured": True, "boost_expires_at": boost_until}})
-        await db.payment_transactions.update_one({"session_id": session_id}, {"$set": {"payment_status": "paid", "updated_at": now_str()}})
+        await fulfill_stripe_transaction(session_id)
     return {"status": status.status, "payment_status": status.payment_status}
 
 
