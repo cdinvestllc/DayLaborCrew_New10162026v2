@@ -42,6 +42,8 @@ jobs:
   frontend-build:
     name: Frontend lockfile, audit, and production build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: frontend
@@ -54,6 +56,8 @@ jobs:
           node-version: "20"
       - name: Verify committed npm lockfile
         run: test -f package-lock.json
+      - name: Apply semver-compatible npm security updates to lockfile
+        run: npm audit fix --package-lock-only --legacy-peer-deps --no-fund
       - name: Install exact locked frontend dependencies
         id: install-deps
         run: npm ci --legacy-peer-deps --no-audit --no-fund
@@ -62,6 +66,19 @@ jobs:
       - name: Build production bundle
         if: always() && steps.install-deps.outcome == 'success'
         run: npm run build
+      - name: Commit semver-compatible lockfile updates on development branch
+        if: always() && github.event_name == 'push' && steps.install-deps.outcome == 'success'
+        working-directory: .
+        run: |
+          if git diff --quiet -- frontend/package-lock.json; then
+            echo "No semver-compatible lockfile updates were available."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add frontend/package-lock.json
+            git commit -m "security: apply semver-compatible frontend dependency updates"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
   repository-history-secret-scan:
     name: Full Git history secret scan
     runs-on: ubuntu-latest
