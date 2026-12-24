@@ -19,7 +19,9 @@ logger = logging.getLogger(__name__)
 STRIPE_API_KEY = os.environ.get("STRIPE_API_KEY", "")
 PAYPAL_CLIENT_ID = os.environ.get("PAYPAL_CLIENT_ID", "")
 PAYPAL_SECRET = os.environ.get("PAYPAL_SECRET", "")
-PAYPAL_MODE = os.environ.get("PAYPAL_MODE", "sandbox")
+PAYPAL_MODE = os.environ.get("PAYPAL_MODE", "sandbox").strip().lower()
+if PAYPAL_MODE not in ("sandbox", "live"):
+    raise RuntimeError("PAYPAL_MODE must be explicitly set to 'sandbox' or 'live'")
 PAYPAL_BASE_URL = "https://api-m.sandbox.paypal.com" if PAYPAL_MODE == "sandbox" else "https://api-m.paypal.com"
 
 # Subscription plans (prices defined server-side for security)
@@ -633,6 +635,7 @@ async def boost_job_stripe(job_id: str, request: Request, current_user: dict = D
 
 @router.get("/boost/stripe/status/{session_id}")
 async def boost_stripe_status(session_id: str, request: Request, current_user: dict = Depends(get_current_user)):
+    require_stripe_configured()
     stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url=f"{str(request.base_url)}api/payments/stripe/webhook")
     tx = await get_owned_tx(session_id, current_user)
     if tx and tx.get("payment_status") == "paid":
@@ -811,6 +814,7 @@ async def create_verified_contractor_session(request: Request, current_user: dic
 
 @router.get("/verified-contractor/status/{session_id}")
 async def verified_contractor_status(session_id: str, request: Request, current_user: dict = Depends(get_current_user)):
+    require_stripe_configured()
     stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url=f"{str(request.base_url)}api/payments/stripe/webhook")
 
     # Idempotency check
