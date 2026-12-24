@@ -18,9 +18,13 @@ The public PyPI audit excludes only the private `emergentintegrations` distribut
 
 
 
-### Pillow upstream fix not yet published
+### Pillow dependency removed pending verified need
 
-The dependency audit run on 2026-12-24 could not install the pinned `pillow==13.1.0`: PyPI currently exposes `13.0.0` as the latest released version, while Pillow's upstream release notes still label `13.1.0` as unreleased. Do not pin an unreleased version. `13.0.0` is restored here solely to keep dependency installation reproducible; it remains affected by CVE-2026-137940, so the Python audit must remain a release blocker until the fixed upstream release is published and adopted. Do not suppress this advisory or claim the Python dependency audit is clean. See the upstream Pillow release notes and release tracking issue.
+A source scan of all 28 Python files in the development branch found no Pillow imports or usage. The direct `pillow==13.0.0` pin was therefore removed rather than keeping an unused vulnerable package or pinning an unreleased version. The next CI dependency audit determines whether any remaining package installs Pillow transitively. If it does, investigate that dependency path and retain the audit finding as a blocker; do not suppress CVE-2026-137940. If it does not, Pillow is no longer part of the resolved backend dependency set.
+
+### Frontend dependency remediation
+
+The CRA/react-scripts 5 dependency tree currently reports 43 npm advisories (11 low, 10 moderate, 21 high, 1 critical). Several critical/high transitive findings are rooted in the legacy CRA toolchain; npm's forced recommendation would replace `react-scripts` with `0.0.0`, which is not an acceptable upgrade. The development-branch CI now attempts only semver-compatible lockfile updates, without `--force`, and commits resulting lockfile changes only on the development branch. Remaining CRA-chain advisories require a controlled build-tool migration and separate validation. Zod's reported fix requires a major version change and must be reviewed for API compatibility before adoption.
 
 ## Required before production go-live
 
