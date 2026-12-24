@@ -29,6 +29,7 @@ No repository deployment manifest was found for Docker, Vercel, Netlify, Render,
 - Added Vite 8 and the React plugin.
 - Added `vite.config.mjs` with React support, the `@` source alias, existing public environment prefixes, host/port settings, and production output to `build/`.
 - Moved the HTML entry from `public/index.html` to `frontend/index.html`; preserved the existing app metadata, Emergent script, PostHog bootstrap, manifest/icon links, and `/sw.js` registration.
+- Renamed JSX-bearing `src/App.js` and `src/index.js` to `.jsx` extensions so Vite/Rolldown parses the legacy JSX syntax correctly.
 - Replaced CRA `process.env.REACT_APP_*` references in the inventoried source files with `import.meta.env.REACT_APP_*`, while preserving the configured variable names.
 - Updated Tailwind's HTML scan path.
 - Added Vite scripts while retaining temporary `start:cra`, `build:cra`, and legacy `test` rollback commands.
