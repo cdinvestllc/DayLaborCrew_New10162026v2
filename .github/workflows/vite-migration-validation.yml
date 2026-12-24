@@ -1,0 +1,64 @@
+name: Vite migration validation
+
+on:
+  push:
+    branches: [chatgpt/vite-migration]
+  pull_request:
+    branches: [chatgpt/crew-management-development]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vite-migration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  vite-build:
+    name: Vite install, audit, and production build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Generate lockfile for the declared dependency set
+        run: npm install --package-lock-only --legacy-peer-deps --no-fund
+      - name: Install exact locked dependencies
+        run: npm ci --legacy-peer-deps --no-audit --no-fund
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+      - name: Report full dependency audit
+        continue-on-error: true
+        run: npm audit --audit-level=high
+      - name: Check CRA-only references were migrated
+        run: |
+          ! grep -R -n -E 'process\.env\.REACT_APP_|%PUBLIC_URL%' src index.html
+      - name: Build Vite production bundle
+        run: npm run build
+      - name: Verify preserved PWA artifacts
+        run: |
+          test -f build/index.html
+          test -f build/sw.js
+          test -f build/manifest.json
+          test -f build/logo192.png
+      - name: Commit generated lockfile on migration branch
+        if: github.event_name == 'push'
+        run: |
+          if git diff --quiet -- package-lock.json; then
+            echo "Lockfile already matches package.json."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package-lock.json
+            git commit -m "build: lock Vite migration dependencies"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
