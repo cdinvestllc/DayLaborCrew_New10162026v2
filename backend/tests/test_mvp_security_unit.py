@@ -1,0 +1,83 @@
+"""Focused MVP privacy regression tests; no live services or user data are used."""
+import asyncio
+import json
+import os
+import sys
+import types
+
+os.environ.setdefault("MONGO_URL", "mongodb://127.0.0.1:27017")
+os.environ.setdefault("DB_NAME", "daylaborers_unit_test_only")
+os.environ.setdefault("JWT_SECRET_KEY", "unit-test-only-secret-not-for-any-environment-123456")
+os.environ.setdefault("JWT_EXPIRE_HOURS", "1")
+os.environ.setdefault("TRUSTED_PROXY_HOPS", "0")
+os.environ.setdefault("RESEND_API_KEY", "")
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+
+
+def test_job_view_hides_exact_location_until_crew_is_accepted():
+    from routes.job_routes import _job_view_for_user
+
+    job = {
+        "id": "job-1",
+        "_id": "internal",
+        "contractor_id": "contractor-1",
+        "crew_accepted": [],
+        "location": {"address": "123 Private Street", "lat": 33.7491, "lng": -84.3880, "city": "Atlanta", "state": "GA"},
+    }
+    preview = _job_view_for_user(job, {"id": "crew-1", "role": "crew"})
+    assert "address" not in preview["location"]
+    assert preview["location"]["lat"] == 33.75
+    assert preview["location"]["lng"] == -84.39
+    assert "_id" not in preview
+
+    accepted = _job_view_for_user({**job, "crew_accepted": ["crew-1"]}, {"id": "crew-1", "role": "crew"})
+    assert accepted["location"]["address"] == "123 Private Street"
+    assert accepted["location"]["lat"] == 33.7491
+
+    owner = _job_view_for_user(job, {"id": "contractor-1", "role": "contractor"})
+    assert owner["location"]["address"] == "123 Private Street"
+
+
+def test_websocket_new_job_broadcast_uses_a_safe_field_allowlist(monkeypatch):
+    from routes import ws_routes
+
+    class FakeSocket:
+        def __init__(self):
+            self.messages = []
+
+        async def send_text(self, message):
+            self.messages.append(message)
+
+    class FakeUsers:
+        async def find_one(self, query, projection):
+            assert query == {"id": "crew-1", "role": "crew", "is_active": True}
+            return {"id": "crew-1"}
+
+    monkeypatch.setattr(ws_routes, "db", types.SimpleNamespace(users=FakeUsers()))
+    manager = ws_routes.ConnectionManager()
+    socket = FakeSocket()
+    manager.connections["crew-1"] = socket
+    job = {
+        "id": "job-1",
+        "title": "Landscaping",
+        "description": "Mow and trim",
+        "trade": "landscaping",
+        "crew_needed": 2,
+        "pay_rate": 25,
+        "status": "open",
+        "contractor_id": "private-contractor-id",
+        "crew_accepted": ["private-crew-id"],
+        "invited_crew": ["private-invite-id"],
+        "guest_job_id": "private-guest-id",
+        "secret_notes": "internal only",
+        "location": {"address": "123 Private Street", "city": "Atlanta", "state": "GA", "lat": 33.7491, "lng": -84.3880},
+    }
+
+    asyncio.run(manager.broadcast_new_job(job))
+    assert len(socket.messages) == 1
+    message = json.loads(socket.messages[0])
+    preview = message["job"]
+    assert preview["id"] == "job-1"
+    assert preview["location"] == {"city": "Atlanta", "state": "GA", "lat": 33.75, "lng": -84.39}
+    for private_key in ("contractor_id", "crew_accepted", "invited_crew", "guest_job_id", "secret_notes"):
+        assert private_key not in preview
