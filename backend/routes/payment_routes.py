@@ -687,12 +687,46 @@ async def boost_paypal_capture(order_id: str, job_id: str, current_user: dict = 
         result = resp.json()
 
     if result.get("status") == "COMPLETED":
-        boost_until = (datetime.now(timezone.utc) + timedelta(days=BOOST_DURATION_DAYS)).isoformat()
-        await db.jobs.update_one({"id": job_id}, {"$set": {"is_featured": True, "boost_expires_at": boost_until}})
-        await db.payment_transactions.update_one(
-            {"session_id": order_id},
-            {"$set": {"payment_status": "paid", "updated_at": now_str()}}
+        purchase_unit = (result.get("purchase_units") or [{}])[0]
+        capture = (purchase_unit.get("payments") or {}).get("captures", [{}])[0]
+        captured_amount = capture.get("amount") or {}
+        if str(captured_amount.get("currency_code", "")).lower() != str(tx.get("currency", "usd")).lower():
+            raise HTTPException(status_code=409, detail="PayPal boost currency does not match transaction")
+        if abs(float(captured_amount.get("value", 0)) - float(tx.get("amount", 0))) >= 0.01:
+            raise HTTPException(status_code=409, detail="PayPal boost amount does not match transaction")
+        if purchase_unit.get("reference_id") != f"{tx.get('user_id')}_boost_{job_id}":
+            raise HTTPException(status_code=409, detail="PayPal boost order does not match job owner")
+        now = datetime.now(timezone.utc)
+        claim = await db.payment_transactions.find_one_and_update(
+            {"session_id": order_id, "payment_method": "paypal", "plan": "boost",
+             "$or": [
+                 {"payment_status": "pending"},
+                 {"payment_status": "processing", "processing_started_at": {"$lt": (now - timedelta(minutes=10)).isoformat()}},
+             ]},
+            {"$set": {"payment_status": "processing", "processing_started_at": now.isoformat()}},
         )
+        if claim:
+            try:
+                owned_job = await db.jobs.find_one({"id": job_id, "contractor_id": tx["user_id"]})
+                if not owned_job:
+                    raise ValueError("Boost job owner does not match payment")
+                boost_until = (datetime.now(timezone.utc) + timedelta(days=BOOST_DURATION_DAYS)).isoformat()
+                await db.jobs.update_one({"id": job_id}, {"$set": {"is_featured": True, "boost_expires_at": boost_until}})
+                await db.payment_transactions.update_one(
+                    {"session_id": order_id, "payment_status": "processing"},
+                    {"$set": {"payment_status": "paid", "updated_at": now_str()}, "$unset": {"processing_started_at": ""}}
+                )
+            except Exception:
+                await db.payment_transactions.update_one(
+                    {"session_id": order_id, "payment_status": "processing"},
+                    {"$set": {"payment_status": "pending"}, "$unset": {"processing_started_at": ""}}
+                )
+                logger.exception("PayPal boost fulfillment failed; transaction returned to pending")
+                raise
+        else:
+            latest = await db.payment_transactions.find_one({"session_id": order_id}, {"_id": 0})
+            if not latest or latest.get("payment_status") != "paid":
+                raise HTTPException(status_code=409, detail="Boost payment fulfillment is already in progress")
     return {"status": result.get("status"), "order_id": order_id}
 
 
