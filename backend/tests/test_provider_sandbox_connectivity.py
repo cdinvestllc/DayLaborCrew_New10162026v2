@@ -117,7 +117,9 @@ def test_paypal_sandbox_order_create_and_retrieve_without_capture():
         order = created.json()
         assert order.get("id")
         assert order.get("status") == "CREATED"
-        assert order["purchase_units"][0]["amount"] == {"currency_code": "USD", "value": "19.99"}
+        amount = order["purchase_units"][0]["amount"]
+        assert amount["currency_code"] == "USD"
+        assert amount["value"] == "19.99"
 
         retrieved = client.get(
             f"https://api-m.sandbox.paypal.com/v2/checkout/orders/{order['id']}",
