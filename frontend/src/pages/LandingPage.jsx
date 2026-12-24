@@ -32,7 +32,7 @@ const STATS = [
 ];
 
 export default function LandingPage() {
-  const { theme, toggleTheme } = useTheme();
+  const { theme, toggleTheme, uiStyle } = useTheme();
   const [activeTab, setActiveTab] = useState("workers");
   const [visible, setVisible] = useState(false);
 
@@ -46,10 +46,10 @@ export default function LandingPage() {
       <nav className="bg-[#050A30] sticky top-0 z-50 shadow-lg">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <img src="/daylaborcrew-mark.svg" alt="DayLaborCrew" className="w-10 h-10 rounded-xl object-cover" />
+            {uiStyle === "modern" ? <img src="/daylaborcrew-mark.svg" alt="DayLaborCrew" className="w-10 h-10 rounded-xl object-cover" /> : <div className="w-9 h-9 bg-[#0000FF] rounded-lg flex items-center justify-center"><Briefcase className="w-5 h-5 text-white" /></div>}
             <div className="hidden sm:block">
-              <div className="text-white font-extrabold text-lg" style={{ fontFamily: "Manrope, sans-serif" }}>DayLaborCrew</div>
-              <div className="text-[#7EC8E3] text-xs">Work. Connect. Grow.</div>
+              <div className="text-white font-extrabold text-lg" style={{ fontFamily: "Manrope, sans-serif" }}>{uiStyle === "modern" ? "DayLaborCrew" : "TheDayLaborers"}</div>
+              <div className="text-[#7EC8E3] text-xs">{uiStyle === "modern" ? "Work. Connect. Grow." : "A Blue Collar ME Company"}</div>
             </div>
           </div>
           <div className="flex items-center gap-3">
