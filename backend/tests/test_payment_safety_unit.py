@@ -7,6 +7,7 @@ import asyncio
 import copy
 import os
 import sys
+import pytest
 from datetime import datetime, timedelta, timezone
 
 # Provide deliberately fake configuration before importing application modules.
@@ -28,14 +29,20 @@ class FakeCollection:
         self.update_calls = 0
 
     async def find_one(self, query, projection=None):
-        if query.get("id") and query["id"] != self.document.get("id"):
-            return None
+        for key, value in query.items():
+            if key.startswith("$"):
+                continue
+            if self.document.get(key) != value:
+                return None
         return copy.deepcopy(self.document) if self.document else None
 
     async def update_one(self, query, update):
         self.update_calls += 1
-        if query.get("id") != self.document.get("id"):
-            return type("Result", (), {"modified_count": 0})()
+        for key, value in query.items():
+            if key.startswith("$"):
+                continue
+            if self.document.get(key) != value:
+                return type("Result", (), {"modified_count": 0})()
         session_guard = query.get("processed_payment_sessions", {})
         existing = self.document.get("processed_payment_sessions", [])
         if isinstance(session_guard, dict) and session_guard.get("$ne") in existing:
@@ -45,6 +52,8 @@ class FakeCollection:
             values = self.document.setdefault(key, [])
             if value not in values:
                 values.append(value)
+        for key, value in update.get("$inc", {}).items():
+            self.document[key] = self.document.get(key, 0) + value
         return type("Result", (), {"modified_count": 1})()
 
 
@@ -168,5 +177,3 @@ def test_subscription_fulfillment_is_idempotent_for_same_session(monkeypatch):
     assert coupons.document["usage_count"] == 1
     assert len(sent) == 1
 
-
-import pytest  # noqa: E402
