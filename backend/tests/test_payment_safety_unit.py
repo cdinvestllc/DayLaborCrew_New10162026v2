@@ -277,3 +277,22 @@ def test_paypal_capture_hides_transactions_owned_by_another_user(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         run(payments.paypal_capture("ORDER-TEST-123", "crew_monthly", {"id": "different-user", "role": "crew"}))
     assert exc.value.status_code == 404
+
+def test_payment_plans_route_returns_role_filtered_server_side_prices(monkeypatch):
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+
+    settings = FakeCollection({})
+    monkeypatch.setattr(payments, "db", type("FakeDB", (), {"settings": settings})())
+    app = FastAPI()
+    app.include_router(payments.router, prefix="/api/payments")
+
+    async def request_plans():
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            return await client.get("/api/payments/plans", params={"role": "crew"})
+
+    response = run(request_plans())
+    assert response.status_code == 200
+    payload = response.json()
+    assert set(payload) == {"crew_monthly", "crew_quarterly", "crew_annual"}
+    assert all(item["role"] == "crew" for item in payload.values())
