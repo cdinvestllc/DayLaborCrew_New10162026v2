@@ -190,9 +190,7 @@ html.dark body.ui-modern [class*="text-slate-800"] {
   color: #F4F8FC !important;
 }
 html:not(.dark) body.ui-modern [class*="text-[#050A30]"] { color: var(--dlc-navy) !important; }
-body.ui-modern .bg-[#050A30],
 body.ui-modern [class*="bg-[#050A30]"] { background-color: var(--dlc-navy) !important; }
-body.ui-modern .bg-[#0000FF],
 body.ui-modern [class*="bg-[#0000FF]"] { background-color: var(--dlc-yellow) !important; }
 body.ui-modern .text-white { text-shadow: none; }
 body.ui-modern .pulse-glow { animation: dlc-cyan-pulse 2.4s infinite; }
