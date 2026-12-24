@@ -89,7 +89,7 @@ async def get_verified_contractors(state: str = None, trade: str = None, q: str 
             continue
         if want_state and state_code((c.get("location") or {}).get("state", "")) != want_state:
             continue
-        results.append(await build_user_view(c, None, include_coords=False))
+        results.append(await build_user_view(c, None, include_coords=True))
         if len(results) >= min(limit, 200):
             break
     if expired:
