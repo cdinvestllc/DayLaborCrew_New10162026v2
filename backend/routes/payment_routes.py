@@ -431,7 +431,10 @@ async def stripe_webhook(request: Request):
         stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url="")
         event = await stripe.handle_webhook(body, request.headers.get("Stripe-Signature", ""))
         if event.payment_status == "paid":
-            await fulfill_stripe_transaction(event.session_id)
+            tx = await db.payment_transactions.find_one({"session_id": event.session_id}, {"_id": 0})
+            # Guest-job and contact-unlock transactions have their own atomic status handlers.
+            if tx and (tx.get("plan") in PLANS or tx.get("plan") == "boost"):
+                await fulfill_stripe_transaction(event.session_id)
     except Exception as e:
         logger.exception("Stripe webhook processing failed")
         raise HTTPException(status_code=500, detail="Webhook processing failed; Stripe should retry")
