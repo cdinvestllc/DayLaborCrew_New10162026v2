@@ -1,0 +1,172 @@
+"""Isolated payment safety tests.
+
+These tests use fake provider responses and in-memory collection doubles.
+They do not contact Stripe, PayPal, MongoDB, the beta API, or production.
+"""
+import asyncio
+import copy
+import os
+import sys
+from datetime import datetime, timedelta, timezone
+
+# Provide deliberately fake configuration before importing application modules.
+os.environ.setdefault("MONGO_URL", "mongodb://127.0.0.1:27017")
+os.environ.setdefault("DB_NAME", "daylaborers_unit_test_only")
+os.environ.setdefault("JWT_SECRET_KEY", "unit-test-only-secret-not-for-any-environment-123456")
+os.environ.setdefault("JWT_EXPIRE_HOURS", "1")
+os.environ.setdefault("TRUSTED_PROXY_HOPS", "0")
+os.environ.setdefault("RESEND_API_KEY", "")
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+
+from fastapi import HTTPException
+from routes import payment_routes as payments
+
+
+class FakeCollection:
+    def __init__(self, document=None):
+        self.document = copy.deepcopy(document or {})
+        self.update_calls = 0
+
+    async def find_one(self, query, projection=None):
+        if query.get("id") and query["id"] != self.document.get("id"):
+            return None
+        return copy.deepcopy(self.document) if self.document else None
+
+    async def update_one(self, query, update):
+        self.update_calls += 1
+        if query.get("id") != self.document.get("id"):
+            return type("Result", (), {"modified_count": 0})()
+        session_guard = query.get("processed_payment_sessions", {})
+        existing = self.document.get("processed_payment_sessions", [])
+        if isinstance(session_guard, dict) and session_guard.get("$ne") in existing:
+            return type("Result", (), {"modified_count": 0})()
+        self.document.update(copy.deepcopy(update.get("$set", {})))
+        for key, value in update.get("$addToSet", {}).items():
+            values = self.document.setdefault(key, [])
+            if value not in values:
+                values.append(value)
+        return type("Result", (), {"modified_count": 1})()
+
+
+class FakeResponse:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return self.payload
+
+
+class FakeHttpClient:
+    def __init__(self, payload):
+        self.payload = payload
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return False
+
+    async def get(self, *args, **kwargs):
+        return FakeResponse(self.payload)
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+def test_subscription_state_accepts_only_active_unexpired_paid_plan():
+    now = datetime.now(timezone.utc)
+    active = {
+        "role": "crew",
+        "subscription_status": "active",
+        "subscription_plan": "crew_monthly",
+        "subscription_end": (now + timedelta(days=5)).isoformat(),
+    }
+    assert payments.subscription_state(active)["active"] is True
+    expired = {**active, "subscription_end": (now - timedelta(days=1)).isoformat()}
+    assert payments.subscription_state(expired)["active"] is False
+
+
+def test_stripe_session_reconciliation_accepts_matching_test_payload(monkeypatch):
+    payload = {
+        "payment_status": "paid",
+        "currency": "usd",
+        "amount_total": 1999,
+        "metadata": {"user_id": "test-user-1", "plan": "crew_monthly"},
+    }
+    monkeypatch.setattr(payments, "STRIPE_API_KEY", "sk_test_not_a_real_key")
+    monkeypatch.setattr(payments.httpx, "AsyncClient", lambda **kwargs: FakeHttpClient(payload))
+    tx = {"user_id": "test-user-1", "plan": "crew_monthly", "amount": 19.99, "currency": "usd"}
+    assert run(payments.verify_stripe_session("cs_test_fake", tx)) == payload
+
+
+def test_stripe_session_reconciliation_rejects_amount_mismatch(monkeypatch):
+    payload = {
+        "payment_status": "paid",
+        "currency": "usd",
+        "amount_total": 1,
+        "metadata": {"user_id": "test-user-1", "plan": "crew_monthly"},
+    }
+    monkeypatch.setattr(payments, "STRIPE_API_KEY", "sk_test_not_a_real_key")
+    monkeypatch.setattr(payments.httpx, "AsyncClient", lambda **kwargs: FakeHttpClient(payload))
+    tx = {"user_id": "test-user-1", "plan": "crew_monthly", "amount": 19.99, "currency": "usd"}
+    with pytest.raises(HTTPException) as exc:
+        run(payments.verify_stripe_session("cs_test_fake", tx))
+    assert exc.value.status_code == 409
+
+
+def test_stripe_session_reconciliation_rejects_wrong_owner(monkeypatch):
+    payload = {
+        "payment_status": "paid",
+        "currency": "usd",
+        "amount_total": 1999,
+        "metadata": {"user_id": "another-user", "plan": "crew_monthly"},
+    }
+    monkeypatch.setattr(payments, "STRIPE_API_KEY", "sk_test_not_a_real_key")
+    monkeypatch.setattr(payments.httpx, "AsyncClient", lambda **kwargs: FakeHttpClient(payload))
+    tx = {"user_id": "test-user-1", "plan": "crew_monthly", "amount": 19.99, "currency": "usd"}
+    with pytest.raises(HTTPException) as exc:
+        run(payments.verify_stripe_session("cs_test_fake", tx))
+    assert exc.value.status_code == 409
+
+
+def test_subscription_fulfillment_is_idempotent_for_same_session(monkeypatch):
+    now = datetime.now(timezone.utc)
+    users = FakeCollection({
+        "id": "test-user-1",
+        "email": "unit-test@example.invalid",
+        "name": "Unit Test",
+        "role": "crew",
+        "subscription_plan": "crew_monthly",
+        "subscription_end": (now + timedelta(days=2)).isoformat(),
+        "processed_payment_sessions": [],
+    })
+    coupons = FakeCollection({"code": "SAVE10", "usage_count": 0})
+    monkeypatch.setattr(payments, "db", type("FakeDB", (), {"users": users, "coupons": coupons})())
+    sent = []
+    async def fake_email(*args):
+        sent.append(args)
+    monkeypatch.setattr(payments, "send_subscription_email", fake_email)
+
+    async def exercise():
+        first = await payments.update_subscription(
+            "test-user-1", "crew_monthly", 30, "stripe", 19.99,
+            coupon_code="SAVE10", payment_session_id="cs_test_idempotent",
+        )
+        second = await payments.update_subscription(
+            "test-user-1", "crew_monthly", 30, "stripe", 19.99,
+            coupon_code="SAVE10", payment_session_id="cs_test_idempotent",
+        )
+        return first, second
+
+    first, second = run(exercise())
+    assert first == second
+    assert users.document["processed_payment_sessions"] == ["cs_test_idempotent"]
+    assert coupons.document["usage_count"] == 1
+    assert len(sent) == 1
+
+
+import pytest  # noqa: E402
