@@ -296,30 +296,108 @@ async def stripe_payment_status(session_id: str, request: Request, current_user:
         raise HTTPException(status_code=404, detail="Payment not found")
 
     if status.payment_status == "paid":
-        await fulfill_subscription_tx(session_id)
+        await fulfill_stripe_transaction(session_id)
 
     return {"status": status.status, "payment_status": status.payment_status}
 
 
-async def fulfill_subscription_tx(session_id: str):
-    """Grants the plan exactly once for a paid, server-verified transaction."""
-    tx = await db.payment_transactions.find_one_and_update(
-        {"session_id": session_id, "payment_status": {"$ne": "paid"}, "plan": {"$in": list(PLANS)}},
-        {"$set": {"payment_status": "paid", "updated_at": now_str()}})
-    if tx:
-        await update_subscription(tx["user_id"], tx["plan"], PLANS[tx["plan"]]["days"], tx.get("payment_method", "stripe"),
-                                  tx.get("amount", 0), tx.get("coupon_code"))
+async def verify_stripe_session(session_id: str, tx: dict) -> dict:
+    """Retrieve the Checkout Session directly from Stripe and reconcile it to our pending transaction."""
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            response = await client.get(
+                f"https://api.stripe.com/v1/checkout/sessions/{session_id}",
+                headers={"Authorization": f"Bearer {STRIPE_API_KEY}"},
+            )
+            response.raise_for_status()
+            session = response.json()
+    except httpx.HTTPError:
+        logger.exception("Unable to verify Stripe Checkout Session")
+        raise HTTPException(status_code=502, detail="Unable to verify payment with Stripe")
+
+    expected_amount = int(round(float(tx.get("amount", 0)) * 100))
+    if session.get("payment_status") != "paid":
+        raise HTTPException(status_code=409, detail="Stripe payment is not paid")
+    if session.get("currency", "").lower() != str(tx.get("currency", "usd")).lower():
+        raise HTTPException(status_code=409, detail="Stripe payment currency does not match transaction")
+    if session.get("amount_total") != expected_amount:
+        raise HTTPException(status_code=409, detail="Stripe payment amount does not match transaction")
+    metadata = session.get("metadata") or {}
+    if metadata.get("user_id") != tx.get("user_id"):
+        raise HTTPException(status_code=409, detail="Stripe payment owner does not match transaction")
+    if tx.get("plan") == "boost":
+        if metadata.get("type") != "boost" or metadata.get("job_id") != tx.get("job_id"):
+            raise HTTPException(status_code=409, detail="Stripe boost metadata does not match transaction")
+    elif metadata.get("plan") != tx.get("plan"):
+        raise HTTPException(status_code=409, detail="Stripe plan metadata does not match transaction")
+    return session
+
+
+async def fulfill_stripe_transaction(session_id: str):
+    """Idempotently grant a subscription or job boost after provider reconciliation."""
+    tx = await db.payment_transactions.find_one({"session_id": session_id, "payment_method": "stripe"}, {"_id": 0})
+    if not tx:
+        raise HTTPException(status_code=404, detail="Payment transaction not found")
+    if tx.get("payment_status") == "paid":
+        return
+    await verify_stripe_session(session_id, tx)
+
+    now = datetime.now(timezone.utc)
+    claim = await db.payment_transactions.find_one_and_update(
+        {"session_id": session_id, "payment_method": "stripe",
+         "$or": [
+             {"payment_status": "pending"},
+             {"payment_status": "processing", "processing_started_at": {"$lt": (now - timedelta(minutes=10)).isoformat()}},
+         ]},
+        {"$set": {"payment_status": "processing", "processing_started_at": now.isoformat()}},
+    )
+    if not claim:
+        latest = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
+        if latest and latest.get("payment_status") == "paid":
+            return
+        raise HTTPException(status_code=409, detail="Payment fulfillment is already in progress")
+
+    try:
+        if claim.get("plan") == "boost":
+            job_id = claim.get("job_id")
+            job = await db.jobs.find_one({"id": job_id}, {"_id": 0})
+            if not job or (job.get("contractor_id") != claim.get("user_id")):
+                raise ValueError("Boost job ownership does not match payment transaction")
+            boost_until = (datetime.now(timezone.utc) + timedelta(days=BOOST_DURATION_DAYS)).isoformat()
+            await db.jobs.update_one({"id": job_id}, {"$set": {"is_featured": True, "boost_expires_at": boost_until}})
+        else:
+            plan = claim.get("plan")
+            if plan not in PLANS:
+                raise ValueError("Unknown subscription plan on payment transaction")
+            await update_subscription(
+                claim["user_id"], plan, PLANS[plan]["days"], "stripe",
+                claim.get("amount", 0), claim.get("coupon_code")
+            )
+        await db.payment_transactions.update_one(
+            {"session_id": session_id, "payment_status": "processing"},
+            {"$set": {"payment_status": "paid", "updated_at": now_str()}, "$unset": {"processing_started_at": ""}},
+        )
+    except Exception:
+        await db.payment_transactions.update_one(
+            {"session_id": session_id, "payment_status": "processing"},
+            {"$set": {"payment_status": "pending"}, "$unset": {"processing_started_at": ""}},
+        )
+        logger.exception("Stripe transaction fulfillment failed; transaction returned to pending")
+        raise
 
 
 @router.post("/stripe/webhook")
 async def stripe_webhook(request: Request):
     require_stripe_configured()
+    if not os.environ.get("STRIPE_WEBHOOK_SECRET"):
+        logger.error("Stripe webhook rejected because STRIPE_WEBHOOK_SECRET is not configured")
+        raise HTTPException(status_code=503, detail="Stripe webhook verification is not configured")
     try:
         body = await request.body()
         stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url="")
         event = await stripe.handle_webhook(body, request.headers.get("Stripe-Signature", ""))
         if event.payment_status == "paid":
-            await fulfill_subscription_tx(event.session_id)
+            await fulfill_stripe_transaction(event.session_id)
     except Exception as e:
         logger.exception("Stripe webhook processing failed")
         raise HTTPException(status_code=500, detail="Webhook processing failed; Stripe should retry")
