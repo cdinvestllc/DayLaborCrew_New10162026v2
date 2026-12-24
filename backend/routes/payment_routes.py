@@ -206,7 +206,9 @@ async def validate_coupon(code: str, plan: str = "crew_monthly", current_user: d
 async def update_subscription(user_id: str, plan: str, days: int, payment_method: str, amount: float, coupon_code: str = None, payment_session_id: str = None):
     """Apply a verified subscription payment once; payment_session_id makes retries idempotent."""
     now = datetime.now(timezone.utc)
-    user = await db.users.find_one({"id": user_id}, {"_id": 0}) or {}
+    user = await db.users.find_one({"id": user_id}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="Subscription account not found")
     if payment_session_id and payment_session_id in user.get("processed_payment_sessions", []):
         return user.get("subscription_end")
     current_end = _parse_dt(user.get("subscription_end"))
