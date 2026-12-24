@@ -91,13 +91,13 @@ class JobCreate(BaseModel):
 
 
 class JobUpdate(BaseModel):
-    title: Optional[str] = None
-    description: Optional[str] = None
-    trade: Optional[str] = None
-    crew_needed: Optional[int] = None
-    start_time: Optional[str] = None
-    end_time: Optional[str] = None
-    pay_rate: Optional[float] = None
+    title: Optional[str] = Field(None, min_length=3, max_length=120)
+    description: Optional[str] = Field(None, min_length=10, max_length=4000)
+    trade: Optional[str] = Field(None, min_length=1, max_length=60)
+    crew_needed: Optional[int] = Field(None, ge=1, le=50)
+    start_time: Optional[str] = Field(None, min_length=1, max_length=80)
+    end_time: Optional[str] = Field(None, min_length=1, max_length=80)
+    pay_rate: Optional[float] = Field(None, gt=0, le=1000)
     is_emergency: Optional[bool] = None
     status: Optional[str] = None
 
