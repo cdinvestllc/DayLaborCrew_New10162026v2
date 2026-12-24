@@ -296,3 +296,20 @@ def test_payment_plans_route_returns_role_filtered_server_side_prices(monkeypatc
     payload = response.json()
     assert set(payload) == {"crew_monthly", "crew_quarterly", "crew_annual"}
     assert all(item["role"] == "crew" for item in payload.values())
+
+def test_disposable_mongodb_service_roundtrip():
+    from database import db as isolated_db
+
+    async def exercise():
+        await isolated_db.command("ping")
+        collection = isolated_db.payment_test_records
+        record = {"test_id": "ci-payment-roundtrip", "value": "isolated"}
+        await collection.delete_many({"test_id": record["test_id"]})
+        try:
+            await collection.insert_one(record)
+            found = await collection.find_one({"test_id": record["test_id"]}, {"_id": 0})
+            assert found == record
+        finally:
+            await collection.delete_many({"test_id": record["test_id"]})
+
+    run(exercise())
