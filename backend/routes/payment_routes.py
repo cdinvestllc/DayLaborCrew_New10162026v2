@@ -466,6 +466,8 @@ async def paypal_create_order(data: CheckoutRequest, current_user: dict = Depend
         final_amount, coupon_doc = await apply_coupon(data.coupon_code, data.plan, final_amount)
         coupon_code = data.coupon_code.upper()
 
+    # Only redirect PayPal approval back to a configured application origin.
+    origin = _origin(None, {"origin_url": data.origin_url})
     access_token = await get_paypal_token()
 
     async with httpx.AsyncClient() as client:
@@ -480,8 +482,8 @@ async def paypal_create_order(data: CheckoutRequest, current_user: dict = Depend
                     "amount": {"currency_code": "USD", "value": f"{final_amount:.2f}"}
                 }],
                 "application_context": {
-                    "return_url": f"{data.origin_url}/subscription?method=paypal&plan={data.plan}",
-                    "cancel_url": f"{data.origin_url}/subscription"
+                    "return_url": f"{origin}/subscription?method=paypal&plan={data.plan}",
+                    "cancel_url": f"{origin}/subscription"
                 }
             }
         )
