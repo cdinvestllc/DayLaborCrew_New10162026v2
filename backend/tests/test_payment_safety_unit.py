@@ -549,3 +549,20 @@ def test_stripe_contact_unlock_rejects_wrong_target_metadata(monkeypatch):
         run(payments.verify_stripe_session("cs_test_special", tx))
     assert exc.value.status_code == 409
 
+def test_subscription_fulfillment_rejects_missing_account(monkeypatch):
+    users = FakeCollection({})
+    monkeypatch.setattr(payments, "db", type("FakeDB", (), {"users": users})())
+    with pytest.raises(HTTPException) as exc:
+        run(payments.update_subscription(
+            "missing-user", "crew_monthly", 30, "stripe", 19.99,
+            payment_session_id="cs_test_missing_user",
+        ))
+    assert exc.value.status_code == 404
+
+
+def test_checkout_origin_fails_closed_when_no_trusted_origins_exist(monkeypatch):
+    monkeypatch.delenv("CORS_ORIGINS", raising=False)
+    with pytest.raises(HTTPException) as exc:
+        payments._origin(None, {"origin_url": "https://attacker.example"})
+    assert exc.value.status_code == 503
+
