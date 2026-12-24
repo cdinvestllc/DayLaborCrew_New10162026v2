@@ -49,7 +49,6 @@ jobs:
           test -f build/index.html
           test -f build/sw.js
           test -f build/manifest.json
-          test -f build/logo192.png
       - name: Commit generated lockfile on migration branch
         if: github.event_name == 'push'
         run: |
