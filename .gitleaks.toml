@@ -3,13 +3,16 @@ title = "TheDayLaborers Gitleaks configuration"
 [extend]
 useDefault = true
 
-[[allowlists]]
-description = "Exact reviewed service-worker cache namespace and public API route literals from historical versions; no broad file or rule suppression."
-condition = "AND"
-paths = ['''frontend/public/sw\.js''']
-regexTarget = "line"
-regexes = [
-  '''^\s*const API_CACHE = "daylaborers-api-v1";$''',
-  '''^\s*const API_CACHE = "daylaborers-api-v2";$''',
-  '''^\s*"/api/public/verified-contractors",$'''
-]
+[[rules]]
+id = "generic-api-key"
+
+  [[rules.allowlists]]
+  description = "Exact reviewed service-worker cache namespace and public API route literals from historical versions; no broad file or rule suppression."
+  condition = "AND"
+  paths = ['''frontend/public/sw\.js''']
+  regexTarget = "line"
+  regexes = [
+    '''^\s*const API_CACHE = "daylaborers-api-v1";$''',
+    '''^\s*const API_CACHE = "daylaborers-api-v2";$''',
+    '''^\s*"/api/public/verified-contractors",$'''
+  ]
