@@ -76,6 +76,20 @@ jobs:
               git push origin HEAD:chatgpt/crew-management-development
             fi
           fi
+      - name: Apply non-breaking npm security updates
+        run: |
+          # Deliberately omit --force: do not cross declared semver or major-version boundaries.
+          npm audit fix --package-lock-only --legacy-peer-deps --no-fund || true
+      - name: Commit non-breaking lockfile updates
+        if: github.event_name == 'push' && github.ref == 'refs/heads/chatgpt/crew-management-development'
+        run: |
+          if ! git diff --quiet -- package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package-lock.json
+            git commit -m "build: apply non-breaking frontend security updates"
+            git push origin HEAD:chatgpt/crew-management-development
+          fi
       - name: Install exact locked frontend dependencies
         id: install-deps
         run: npm ci --legacy-peer-deps --no-audit --no-fund
