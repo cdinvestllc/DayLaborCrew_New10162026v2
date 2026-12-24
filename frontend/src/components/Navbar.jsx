@@ -31,14 +31,12 @@ export default function Navbar({ minimal = false }) {
         <div className="flex items-center justify-between h-16">
           {/* Logo */}
           <Link to="/" className="flex items-center gap-2">
-            <div className="w-9 h-9 bg-[#0000FF] rounded-lg flex items-center justify-center">
-              <Briefcase className="w-5 h-5 text-white" />
-            </div>
+            <img src="/daylaborcrew-mark.svg" alt="DayLaborCrew" className="w-10 h-10 rounded-xl object-cover" />
             <div className="hidden sm:block">
               <div className="text-white font-extrabold text-lg leading-none" style={{ fontFamily: "Manrope, sans-serif" }}>
-                TheDayLaborers
+                DayLaborCrew
               </div>
-              <div className="text-[#7EC8E3] text-xs">A Blue Collar ME Company</div>
+              <div className="text-[#7EC8E3] text-xs">Work. Connect. Grow.</div>
             </div>
           </Link>
 
