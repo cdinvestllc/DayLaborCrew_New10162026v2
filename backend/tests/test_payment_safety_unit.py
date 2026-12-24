@@ -63,7 +63,10 @@ class FakeCollection:
         for key, value in query.items():
             if key.startswith("$"):
                 continue
-            if self.document.get(key) != value:
+            if isinstance(value, dict) and "$ne" in value:
+                if self.document.get(key) == value["$ne"]:
+                    return type("Result", (), {"modified_count": 0})()
+            elif self.document.get(key) != value:
                 return type("Result", (), {"modified_count": 0})()
         session_guard = query.get("processed_payment_sessions", {})
         existing = self.document.get("processed_payment_sessions", [])
