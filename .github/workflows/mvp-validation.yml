@@ -93,13 +93,17 @@ jobs:
       - name: Install exact locked frontend dependencies
         id: install-deps
         run: npm ci --legacy-peer-deps --no-audit --no-fund
-      - name: Audit production frontend dependencies
-        run: npm audit --omit=dev --audit-level=high
       - name: Audit all frontend dependencies
         run: npm audit --audit-level=high
       - name: Build production bundle
         if: always() && steps.install-deps.outcome == 'success'
         run: npm run build
+      - name: Install production-only frontend dependencies
+        if: always() && steps.install-deps.outcome == 'success'
+        run: npm ci --omit=dev --legacy-peer-deps --no-audit --no-fund
+      - name: Audit production-only frontend dependencies
+        if: always() && steps.install-deps.outcome == 'success'
+        run: npm audit --omit=dev --audit-level=high
 
   repository-history-secret-scan:
     name: Full Git history secret scan
