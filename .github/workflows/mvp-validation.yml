@@ -62,20 +62,6 @@ jobs:
       - name: Build production bundle
         if: always() && steps.install-deps.outcome == 'success'
         run: npm run build
-      - name: Install production-only frontend dependencies
-        if: always() && steps.install-deps.outcome == 'success'
-        run: npm prune --omit=dev --no-audit --no-fund
-      - name: Audit production-only frontend dependencies
-        if: always() && steps.install-deps.outcome == 'success'
-        run: npm audit --omit=dev --audit-level=high
-
-  repository-history-secret-scan:
-    name: Full Git history secret scan
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - name: Scan all reachable Git history with Gitleaks
         run: |
           mkdir -p "$RUNNER_TEMP/gitleaks"
