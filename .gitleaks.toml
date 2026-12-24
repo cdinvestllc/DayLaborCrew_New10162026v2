@@ -1,7 +1,11 @@
 title = "TheDayLaborers Gitleaks configuration"
 
+[extend]
+useDefault = true
+
 [[allowlists]]
 description = "Reviewed public service-worker cache namespace and public API route literals; these are not credentials."
+condition = "AND"
 paths = ['''frontend/public/sw\.js''']
 regexTarget = "line"
 regexes = [
