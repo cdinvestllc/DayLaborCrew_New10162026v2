@@ -206,3 +206,53 @@ body.ui-modern .pulse-glow { animation: dlc-cyan-pulse 2.4s infinite; }
     transition-duration: .01ms !important;
   }
 }
+
+
+/* Shared surfaces and cinematic landing treatment for the refreshed skin. */
+body.ui-modern [class*="bg-slate-50"],
+body.ui-modern [class*="bg-white"] {
+  background-color: #F4F7FB;
+}
+body.ui-modern [class*="border-slate-200"],
+body.ui-modern [class*="border-slate-300"] {
+  border-color: #DCE6F0;
+}
+html.dark body.ui-modern [class*="bg-slate-50"],
+html.dark body.ui-modern [class*="bg-white"] {
+  background-color: #102541 !important;
+}
+html.dark body.ui-modern [class*="border-slate-200"],
+html.dark body.ui-modern [class*="border-slate-300"] {
+  border-color: rgba(140,226,250,.16) !important;
+}
+body.ui-modern section.relative.min-h-screen {
+  isolation: isolate;
+  overflow: hidden;
+}
+body.ui-modern section.relative.min-h-screen::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  right: 0;
+  width: min(43%, 620px);
+  height: 100%;
+  pointer-events: none;
+  background: linear-gradient(145deg, rgba(18,41,74,.20), rgba(11,29,54,.58));
+  border-left: 1px solid rgba(140,226,250,.16);
+  clip-path: polygon(28% 0,100% 0,100% 100%,0 100%);
+}
+body.ui-modern section.relative.min-h-screen > div:first-child {
+  position: relative;
+  z-index: 1;
+}
+body.ui-modern section.relative.min-h-screen h1 span {
+  color: var(--dlc-yellow) !important;
+  text-shadow: 0 0 28px rgba(233,255,0,.12);
+}
+body.ui-modern section.relative.min-h-screen a[class*="border"] {
+  border-radius: 9999px;
+}
+@media (max-width: 767px) {
+  body.ui-modern section.relative.min-h-screen::after { width: 24%; opacity: .45; }
+}
