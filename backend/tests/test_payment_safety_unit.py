@@ -103,6 +103,9 @@ class FakeHttpClient:
     async def get(self, *args, **kwargs):
         return FakeResponse(self.payload)
 
+    async def post(self, *args, **kwargs):
+        return FakeResponse(self.payload)
+
 
 def run(coro):
     return asyncio.run(coro)
@@ -199,3 +202,78 @@ def test_subscription_fulfillment_is_idempotent_for_same_session(monkeypatch):
     assert coupons.document["usage_count"] == 1
     assert len(sent) == 1
 
+
+def _paypal_capture_payload(reference_id="test-user-1_crew_monthly", value="19.99", currency="USD"):
+    return {
+        "status": "COMPLETED",
+        "purchase_units": [{
+            "reference_id": reference_id,
+            "payments": {"captures": [{"amount": {"value": value, "currency_code": currency}}]},
+        }],
+    }
+
+
+def _paypal_tx():
+    return {
+        "session_id": "ORDER-TEST-123",
+        "user_id": "test-user-1",
+        "plan": "crew_monthly",
+        "amount": 19.99,
+        "currency": "usd",
+        "payment_method": "paypal",
+        "payment_status": "pending",
+    }
+
+
+def test_paypal_capture_reconciles_amount_currency_and_reference(monkeypatch):
+    tx = _paypal_tx()
+    transactions = FakeCollection(tx)
+    monkeypatch.setattr(payments, "db", type("FakeDB", (), {"payment_transactions": transactions})())
+    monkeypatch.setattr(payments, "get_paypal_token", lambda: asyncio.sleep(0, result="fake-sandbox-token"))
+    monkeypatch.setattr(payments.httpx, "AsyncClient", lambda **kwargs: FakeHttpClient(_paypal_capture_payload()))
+    fulfilled = []
+    async def fake_fulfill(session_id):
+        fulfilled.append(session_id)
+    monkeypatch.setattr(payments, "fulfill_paypal_subscription_tx", fake_fulfill)
+
+    result = run(payments.paypal_capture("ORDER-TEST-123", "crew_monthly", {"id": "test-user-1", "role": "crew"}))
+    assert result["status"] == "COMPLETED"
+    assert fulfilled == ["ORDER-TEST-123"]
+
+
+def test_paypal_capture_rejects_wrong_amount_before_fulfillment(monkeypatch):
+    transactions = FakeCollection(_paypal_tx())
+    monkeypatch.setattr(payments, "db", type("FakeDB", (), {"payment_transactions": transactions})())
+    monkeypatch.setattr(payments, "get_paypal_token", lambda: asyncio.sleep(0, result="fake-sandbox-token"))
+    monkeypatch.setattr(payments.httpx, "AsyncClient", lambda **kwargs: FakeHttpClient(_paypal_capture_payload(value="0.01")))
+    fulfilled = []
+    async def fake_fulfill(session_id):
+        fulfilled.append(session_id)
+    monkeypatch.setattr(payments, "fulfill_paypal_subscription_tx", fake_fulfill)
+
+    with pytest.raises(HTTPException) as exc:
+        run(payments.paypal_capture("ORDER-TEST-123", "crew_monthly", {"id": "test-user-1", "role": "crew"}))
+    assert exc.value.status_code == 409
+    assert fulfilled == []
+
+
+def test_paypal_capture_rejects_wrong_currency_and_reference(monkeypatch):
+    for payload in [
+        _paypal_capture_payload(currency="EUR"),
+        _paypal_capture_payload(reference_id="another-user_crew_monthly"),
+    ]:
+        transactions = FakeCollection(_paypal_tx())
+        monkeypatch.setattr(payments, "db", type("FakeDB", (), {"payment_transactions": transactions})())
+        monkeypatch.setattr(payments, "get_paypal_token", lambda: asyncio.sleep(0, result="fake-sandbox-token"))
+        monkeypatch.setattr(payments.httpx, "AsyncClient", lambda **kwargs: FakeHttpClient(payload))
+        with pytest.raises(HTTPException) as exc:
+            run(payments.paypal_capture("ORDER-TEST-123", "crew_monthly", {"id": "test-user-1", "role": "crew"}))
+        assert exc.value.status_code == 409
+
+
+def test_paypal_capture_hides_transactions_owned_by_another_user(monkeypatch):
+    transactions = FakeCollection(_paypal_tx())
+    monkeypatch.setattr(payments, "db", type("FakeDB", (), {"payment_transactions": transactions})())
+    with pytest.raises(HTTPException) as exc:
+        run(payments.paypal_capture("ORDER-TEST-123", "crew_monthly", {"id": "different-user", "role": "crew"}))
+    assert exc.value.status_code == 404
