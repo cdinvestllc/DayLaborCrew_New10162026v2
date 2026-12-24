@@ -97,3 +97,31 @@ def test_websocket_new_job_broadcast_uses_a_safe_field_allowlist(monkeypatch):
     assert preview["location"] == {"city": "Atlanta", "state": "GA", "lat": 33.75, "lng": -84.39}
     for private_key in ("contractor_id", "crew_accepted", "invited_crew", "guest_job_id", "secret_notes"):
         assert private_key not in preview
+
+def test_public_settings_endpoint_returns_only_explicit_branding_fields(monkeypatch):
+    from routes import public_routes
+
+    class FakeSettings:
+        async def find_one(self, query, projection=None):
+            return {
+                "site_name": "TheDayLaborers",
+                "site_tagline": "A Blue Collar ME Company",
+                "login_message": "Welcome",
+                "footer_text": "© TheDayLaborers",
+                "stripe_secret_key": "must-never-be-public",
+                "paypal_secret": "must-never-be-public",
+                "verified_contractor_fee": 39.99,
+                "admin_internal_note": "private",
+            }
+
+    monkeypatch.setattr(public_routes, "db", types.SimpleNamespace(settings=FakeSettings()))
+    settings = asyncio.run(public_routes.get_public_settings())
+    assert settings == {
+        "site_name": "TheDayLaborers",
+        "site_tagline": "A Blue Collar ME Company",
+        "login_message": "Welcome",
+        "footer_text": "© TheDayLaborers",
+    }
+    assert "stripe_secret_key" not in settings
+    assert "paypal_secret" not in settings
+
