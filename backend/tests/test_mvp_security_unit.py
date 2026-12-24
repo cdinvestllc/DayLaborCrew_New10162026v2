@@ -17,7 +17,9 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 # The private Emergent LLM package is not installed in the public CI runner.
 # The tested privacy helpers do not call it; these stubs satisfy import-time names.
 _emergent = types.ModuleType("emergentintegrations")
+_emergent.__path__ = []
 _llm = types.ModuleType("emergentintegrations.llm")
+_llm.__path__ = []
 _chat = types.ModuleType("emergentintegrations.llm.chat")
 _chat.LlmChat = object
 _chat.UserMessage = object
