@@ -116,7 +116,7 @@ jobs:
             -v "$PWD:/repo" \
             -v "$RUNNER_TEMP/gitleaks:/out" \
             ghcr.io/gitleaks/gitleaks:v8.24.3 \
-            git /repo --redact --report-format json --report-path /out/report.json --log-opts="--all" || scan_status=$?
+            git --config /repo/.gitleaks.toml /repo --redact --report-format json --report-path /out/report.json --log-opts="--all" || scan_status=$?
           if [ -f "$RUNNER_TEMP/gitleaks/report.json" ]; then
             jq -r '.[] | [.RuleID, .File, (.StartLine|tostring), .Commit, .Author, .Message] | @tsv' "$RUNNER_TEMP/gitleaks/report.json"
           fi
