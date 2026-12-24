@@ -57,6 +57,9 @@ jobs:
           grep -q '<Navbar' src/pages/AdminDashboard.jsx
           grep -q '|| "modern"' src/contexts/ThemeContext.jsx
           grep -q 'uiStyle === "classic"' src/pages/AdminDashboard.jsx
+          grep -q 'function readPreference' src/contexts/ThemeContext.jsx
+          grep -q 'allowedValues.has(value)' src/contexts/ThemeContext.jsx
+          ! grep -E -q 'nodeVersion|systemMemory|process.memoryUsage|os\.platform' vite.config.mjs
       - name: Build Vite production bundle
         run: npm run build
       - name: Verify preserved PWA artifacts
