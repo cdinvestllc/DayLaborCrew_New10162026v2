@@ -18,6 +18,25 @@ def now_str():
 router = APIRouter()
 
 
+def _job_view_for_user(job: dict, viewer: dict) -> dict:
+    """Hide exact job address/coordinates from crew until they are accepted onto the job."""
+    view = {k: v for k, v in job.items() if k != "_id"}
+    accepted = viewer.get("id") in job.get("crew_accepted", [])
+    can_see_exact = (
+        viewer.get("role") in ("admin", "super_admin")
+        or viewer.get("id") == job.get("contractor_id")
+        or accepted
+    )
+    if not can_see_exact and isinstance(view.get("location"), dict):
+        location = dict(view["location"])
+        location.pop("address", None)
+        if isinstance(location.get("lat"), (int, float)) and isinstance(location.get("lng"), (int, float)):
+            location["lat"] = round(location["lat"], 2)
+            location["lng"] = round(location["lng"], 2)
+        view["location"] = location
+    return view
+
+
 @router.post("/", status_code=201)
 async def create_job(data: JobCreate, current_user: dict = Depends(get_current_user)):
     if current_user["role"] != "contractor":
@@ -128,7 +147,7 @@ async def list_jobs(
     if smart_match and current_user["role"] == "crew" and jobs:
         jobs = await generate_smart_job_matches(jobs, current_user)
 
-    return jobs
+    return [_job_view_for_user(job, current_user) for job in jobs]
 
 
 @router.get("/my-jobs")
@@ -148,7 +167,7 @@ async def get_job(job_id: str, current_user: dict = Depends(get_current_user)):
     job = await db.jobs.find_one({"id": job_id}, {"_id": 0})
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
-    return job
+    return _job_view_for_user(job, current_user)
 
 
 @router.put("/{job_id}")
