@@ -33,12 +33,6 @@ function healthCheckPlugin() {
           errorCount: 0,
           warningCount: 0,
           uptimeSeconds: Math.floor(uptimeMs / 1000),
-          nodeVersion: process.version,
-          platform: os.platform(),
-          arch: os.arch(),
-          cpus: os.cpus().length,
-          memory: process.memoryUsage(),
-          systemMemory: { total: os.totalmem(), free: os.freemem() },
         };
 
         if (pathname === "/health/simple") {
@@ -77,16 +71,7 @@ function healthCheckPlugin() {
           status: state,
           timestamp: new Date().toISOString(),
           uptimeSeconds: payload.uptimeSeconds,
-          vite: { state, isHealthy: payload.isHealthy, hasCompiled: true, errors: 0, warnings: 0 },
-          server: {
-            nodeVersion: payload.nodeVersion,
-            platform: payload.platform,
-            arch: payload.arch,
-            cpus: payload.cpus,
-            memory: payload.memory,
-            systemMemory: payload.systemMemory,
-          },
-          environment: process.env.NODE_ENV || "development",
+          vite: { state, isHealthy: payload.isHealthy, hasCompiled: payload.hasCompiled, errors: 0, warnings: 0 },
         }));
       });
     },
