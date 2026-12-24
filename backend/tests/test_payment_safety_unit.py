@@ -310,7 +310,7 @@ def test_disposable_mongodb_service_roundtrip():
         await collection.delete_many({"test_id": record["test_id"]})
         try:
             await collection.insert_one(record)
-            found = await collection.find_one({"test_id": record["test_id"]}, {"_id": 0})
+            found = await collection.find_one({"test_id": record["test_id"]}, projection={"_id": 0})
             assert found == record
         finally:
             await collection.delete_many({"test_id": record["test_id"]})
