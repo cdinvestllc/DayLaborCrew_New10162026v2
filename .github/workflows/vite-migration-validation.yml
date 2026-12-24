@@ -46,6 +46,12 @@ jobs:
           grep -q 'import.meta.env.REACT_APP_BACKEND_URL' vite.config.mjs
           grep -q 'import.meta.env.REACT_APP_PAYPAL_CLIENT_ID' vite.config.mjs
           grep -q 'import.meta.env.REACT_APP_VAPID_PUBLIC_KEY' vite.config.mjs
+      - name: Verify reversible DayLaborCrew UI skin wiring
+        run: |
+          grep -q 'tdl_ui_style' src/contexts/ThemeContext.jsx
+          grep -q 'admin-ui-style-setting' src/pages/AdminDashboard.jsx
+          grep -q 'daylaborcrew-mark.svg' src/components/Navbar.jsx
+          grep -q 'daylaborcrew-mark.svg' src/pages/LandingPage.jsx
       - name: Build Vite production bundle
         run: npm run build
       - name: Verify preserved PWA artifacts
