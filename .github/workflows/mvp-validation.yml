@@ -64,7 +64,7 @@ jobs:
         run: npm run build
       - name: Install production-only frontend dependencies
         if: always() && steps.install-deps.outcome == 'success'
-        run: npm ci --omit=dev --legacy-peer-deps --no-audit --no-fund
+        run: npm prune --omit=dev --no-audit --no-fund
       - name: Audit production-only frontend dependencies
         if: always() && steps.install-deps.outcome == 'success'
         run: npm audit --omit=dev --audit-level=high
