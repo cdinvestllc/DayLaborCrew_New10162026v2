@@ -11,7 +11,21 @@ os.environ.setdefault("JWT_SECRET_KEY", "unit-test-only-secret-not-for-any-envir
 os.environ.setdefault("JWT_EXPIRE_HOURS", "1")
 os.environ.setdefault("TRUSTED_PROXY_HOPS", "0")
 os.environ.setdefault("RESEND_API_KEY", "")
+os.environ.setdefault("EMERGENT_LLM_KEY", "unit-test-only-not-a-real-provider-key")
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+
+# The private Emergent LLM package is not installed in the public CI runner.
+# The tested privacy helpers do not call it; these stubs satisfy import-time names.
+_emergent = types.ModuleType("emergentintegrations")
+_llm = types.ModuleType("emergentintegrations.llm")
+_chat = types.ModuleType("emergentintegrations.llm.chat")
+_chat.LlmChat = object
+_chat.UserMessage = object
+sys.modules.update({
+    "emergentintegrations": _emergent,
+    "emergentintegrations.llm": _llm,
+    "emergentintegrations.llm.chat": _chat,
+})
 
 
 def test_job_view_hides_exact_location_until_crew_is_accepted():
