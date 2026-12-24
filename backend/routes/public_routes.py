@@ -16,8 +16,6 @@ async def get_public_cms(page: str):
         raise HTTPException(status_code=404, detail="Page not found")
     doc = await db.cms.find_one({"page": page, "published": True}, {"_id": 0})
     if not doc:
-        doc = await db.cms.find_one({"page": page}, {"_id": 0})
-    if not doc:
         titles = {"terms": "Terms & Conditions", "privacy": "Privacy Policy", "guidelines": "Community Guidelines"}
         return {"page": page, "title": titles[page], "content": "This content is being prepared. Check back soon.", "version": 1}
     return doc
