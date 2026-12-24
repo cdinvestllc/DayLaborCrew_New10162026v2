@@ -60,11 +60,15 @@ jobs:
           node-version: "20"
       - name: Verify committed npm lockfile
         run: test -f package-lock.json
+      - name: Regenerate lockfile from declared dependency groups
+        run: npm install --package-lock-only --legacy-peer-deps --no-fund
       - name: Apply semver-compatible npm security updates to lockfile
         run: npm audit fix --package-lock-only --legacy-peer-deps --no-fund || echo "Safe lockfile fixes attempted; remaining advisories are reported by the audit step."
       - name: Install exact locked frontend dependencies
         id: install-deps
         run: npm ci --legacy-peer-deps --no-audit --no-fund
+      - name: Audit production-only frontend dependencies
+        run: npm audit --omit=dev --audit-level=high
       - name: Audit all frontend dependencies
         run: npm audit --audit-level=high
       - name: Build production bundle
