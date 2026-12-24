@@ -69,7 +69,7 @@ jobs:
             git rebase origin/chatgpt/crew-management-development
             if git cat-file -e origin/chatgpt/crew-management-development:frontend/package-lock.json 2>/dev/null; then
               rm -f package-lock.json
-              git checkout origin/chatgpt/crew-management-development -- frontend/package-lock.json
+              git checkout origin/chatgpt/crew-management-development -- package-lock.json
             else
               git add package-lock.json
               git commit -m "build: commit reproducible frontend npm lockfile"
