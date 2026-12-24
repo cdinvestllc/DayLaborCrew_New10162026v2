@@ -100,7 +100,7 @@ def test_paypal_sandbox_order_create_and_retrieve_without_capture():
         )
         assert token_response.status_code == 200, "PayPal sandbox authentication failed"
         token = token_response.json()["access_token"]
-        headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+        headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json", "Prefer": "return=representation"}
         created = client.post(
             "https://api-m.sandbox.paypal.com/v2/checkout/orders",
             headers=headers,
