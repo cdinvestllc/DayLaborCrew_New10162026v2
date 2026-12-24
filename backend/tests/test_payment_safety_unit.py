@@ -496,3 +496,13 @@ def test_subscription_activation_and_renewal_extend_once_per_distinct_payment(mo
     assert users.document["subscription_status"] == "active"
     assert set(users.document["processed_payment_sessions"]) == {"cs_activation", "cs_renewal"}
     assert len(emails) == 2
+
+def test_checkout_origin_is_restricted_to_configured_application_origins(monkeypatch):
+    monkeypatch.setenv("CORS_ORIGINS", "https://beta.example.com,https://www.example.com")
+
+    # A valid configured origin is normalized to its origin, not a caller path.
+    assert payments._origin(None, {"origin_url": "https://www.example.com/checkout/return"}) == "https://www.example.com"
+
+    # An attacker-controlled origin cannot become the PayPal approval return URL.
+    assert payments._origin(None, {"origin_url": "https://attacker.example/phishing"}) == "https://beta.example.com"
+
