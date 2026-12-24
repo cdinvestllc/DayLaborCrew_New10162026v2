@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { useAuth } from "../contexts/AuthContext";
 
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+const API = `${import.meta.env.REACT_APP_BACKEND_URL}/api`;
 
 const TYPE_ICON = {
   job_match: { icon: Zap, color: "text-blue-500", bg: "bg-blue-50 dark:bg-blue-950" },

@@ -2,7 +2,7 @@ import React, { useRef, useState } from "react";
 import axios from "axios";
 import { MapPin } from "lucide-react";
 
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+const API = `${import.meta.env.REACT_APP_BACKEND_URL}/api`;
 
 // Address input with server-side autocomplete; onSelect receives {address, lat, lng, city, state}.
 export default function AddressAutocomplete({ value, onChange, onSelect, placeholder = "Enter an address...", testId = "address-input", required = false }) {

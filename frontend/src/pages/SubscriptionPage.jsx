@@ -7,8 +7,8 @@ import { toast } from "sonner";
 import { Check, Clock, Zap, Shield, Tag, X } from "lucide-react";
 import { PayPalButtons, PayPalScriptProvider } from "@paypal/react-paypal-js";
 
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
-const PAYPAL_CLIENT_ID = process.env.REACT_APP_PAYPAL_CLIENT_ID || "";
+const API = `${import.meta.env.REACT_APP_BACKEND_URL}/api`;
+const PAYPAL_CLIENT_ID = import.meta.env.REACT_APP_PAYPAL_CLIENT_ID || "";
 // Validate: PayPal client IDs start with "A", not "re_" (Stripe key) or similar
 const PAYPAL_VALID = PAYPAL_CLIENT_ID && !PAYPAL_CLIENT_ID.startsWith("re_") && !PAYPAL_CLIENT_ID.startsWith("sk_");
 

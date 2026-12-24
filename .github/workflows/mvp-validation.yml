@@ -6,9 +6,9 @@ concurrency:
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, chatgpt/crew-management-development]
   push:
-    branches: [chatgpt/crew-management-development]
+    branches: [chatgpt/crew-management-development, chatgpt/vite-migration]
   workflow_dispatch:
 
 permissions:
@@ -57,7 +57,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
       - name: Verify committed npm lockfile
         run: test -f package-lock.json
       - name: Regenerate lockfile from declared dependency groups

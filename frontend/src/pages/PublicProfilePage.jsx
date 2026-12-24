@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import SafeImage from "../components/SafeImage";
 import { resolveImageUrl } from "../lib/media";
 
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+const API = `${import.meta.env.REACT_APP_BACKEND_URL}/api`;
 
 export default function PublicProfilePage() {
   const { userId } = useParams();

@@ -2,8 +2,8 @@ import React, { createContext, useContext, useEffect, useRef, useState, useCallb
 import axios from "axios";
 import { useAuth } from "./AuthContext";
 
-const WS_URL = process.env.REACT_APP_BACKEND_URL
-  ? process.env.REACT_APP_BACKEND_URL.replace(/^https?/, "wss").replace(/^http/, "ws")
+const WS_URL = import.meta.env.REACT_APP_BACKEND_URL
+  ? import.meta.env.REACT_APP_BACKEND_URL.replace(/^https?/, "wss").replace(/^http/, "ws")
   : "ws://localhost:8001";
 
 const WebSocketContext = createContext(null);
@@ -26,7 +26,7 @@ export function WebSocketProvider({ children }) {
     connecting.current = true;
     let ticket;
     try {
-      ticket = (await axios.post(`${process.env.REACT_APP_BACKEND_URL}/api/ws/ticket`)).data.ticket;
+      ticket = (await axios.post(`${import.meta.env.REACT_APP_BACKEND_URL}/api/ws/ticket`)).data.ticket;
     } catch {
       if (active.current) reconnectTimer.current = setTimeout(connect, 10000);
       return;

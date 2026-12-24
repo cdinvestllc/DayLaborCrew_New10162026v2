@@ -18,7 +18,7 @@ import {
 import SafeImage from "../components/SafeImage";
 import { resolveImageUrl } from "../lib/media";
 
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+const API = `${import.meta.env.REACT_APP_BACKEND_URL}/api`;
 
 const ADMIN_TABS = [
   { id: "Overview", label: "Overview", icon: BarChart2 },

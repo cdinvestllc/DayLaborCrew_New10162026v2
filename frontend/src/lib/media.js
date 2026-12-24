@@ -1,4 +1,4 @@
-const BACKEND = process.env.REACT_APP_BACKEND_URL || "";
+const BACKEND = import.meta.env.REACT_APP_BACKEND_URL || "";
 
 // Absolute/data/blob URLs pass through; legacy /uploads paths go via /api; other relative paths get the backend origin.
 export function resolveImageUrl(url) {

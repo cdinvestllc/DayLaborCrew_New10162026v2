@@ -36,7 +36,6 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
-    "cra-template": "1.2.0",
     "date-fns": "^4.1.0",
     "embla-carousel-react": "^8.6.0",
     "input-otp": "^1.4.2",
@@ -59,9 +58,12 @@
     "ajv": "^8.17.1"
   },
   "scripts": {
-    "start": "craco start",
-    "build": "craco build",
-    "test": "craco test"
+    "start": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "test": "craco test",
+    "preview": "vite preview --host 0.0.0.0",
+    "start:cra": "craco start",
+    "build:cra": "craco build"
   },
   "browserslist": {
     "production": [
@@ -89,10 +91,15 @@
     "globals": "15.15.0",
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.17",
-    "react-scripts": "5.0.1"
+    "react-scripts": "5.0.1",
+    "vite": "^8.4.5",
+    "@vitejs/plugin-react": "^6.4.0"
   },
   "packageManager": "yarn@1.22.22+sha512.a6b2f7906b721bba3d67d4aff083df04dad64c399707841b7acf00f6b133b7ac24255f2652fa22ae3534329dc6180534e98d17432037ff6fd140556e2bb3137e",
   "overrides": {
     "websocket-driver": "^0.8.3"
+  },
+  "engines": {
+    "node": ">=20.19.0"
   }
 }

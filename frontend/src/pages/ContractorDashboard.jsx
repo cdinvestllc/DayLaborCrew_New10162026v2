@@ -20,7 +20,7 @@ import { US_STATES } from "../lib/usStates";
 import SafeImage from "../components/SafeImage";
 import { resolveImageUrl } from "../lib/media";
 
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+const API = `${import.meta.env.REACT_APP_BACKEND_URL}/api`;
 
 const TRADES = ["Carpentry", "Electrical", "Plumbing", "Painting", "Landscaping", "Masonry", "HVAC", "Roofing", "Drywall", "General Labor", "Demolition", "Concrete"];
 

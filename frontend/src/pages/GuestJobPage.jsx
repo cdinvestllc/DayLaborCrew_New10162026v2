@@ -6,7 +6,7 @@ import { CheckCircle, Loader2 } from "lucide-react";
 import Navbar from "../components/Navbar";
 import AddressAutocomplete from "../components/AddressAutocomplete";
 
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+const API = `${import.meta.env.REACT_APP_BACKEND_URL}/api`;
 const TRADES = ["General Labor", "Carpentry", "Electrical", "Plumbing", "Painting", "Landscaping", "Masonry", "HVAC", "Roofing", "Drywall", "Demolition", "Concrete", "Moving/Hauling", "Cleaning"];
 const field = "w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm bg-white text-slate-900 placeholder:text-slate-400 dark:bg-slate-800 dark:text-white focus:outline-none focus:border-[#0000FF]";
 const EMPTY = { title: "", description: "", trade: "", crew_needed: 1, start_time: "", end_time: "", pay_rate: "", address: "", lat: null, lng: null, city: "", state: "", poster_name: "", poster_email: "", poster_phone: "" };

@@ -3,7 +3,7 @@ import { useSearchParams, Link } from "react-router-dom";
 import { Briefcase, ChevronRight } from "lucide-react";
 import axios from "axios";
 
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+const API = `${import.meta.env.REACT_APP_BACKEND_URL}/api`;
 
 const PAGE_MAP = {
   terms: "Terms & Conditions",
