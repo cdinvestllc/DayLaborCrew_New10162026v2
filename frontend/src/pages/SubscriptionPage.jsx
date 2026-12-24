@@ -54,9 +54,9 @@ export default function SubscriptionPage() {
     if (sessionId && method === "stripe") {
       verifyStripe(sessionId);
     }
-  }, []);
+  }, [params, capturePayPal, verifyStripe]);
 
-  const capturePayPal = async (orderId, plan) => {
+  const capturePayPal = useCallback(async (orderId, plan) => {
     setLoading(true);
     try {
       const res = await axios.post(`${API}/payments/paypal/capture/${orderId}?plan=${plan}`);
@@ -69,9 +69,9 @@ export default function SubscriptionPage() {
       toast.error(e?.response?.data?.detail || "Payment capture failed");
     }
     setLoading(false);
-  };
+  }, [refreshUser, user?.role, navigate]);
 
-  const verifyStripe = async (sessionId) => {
+  const verifyStripe = useCallback(async (sessionId) => {
     setLoading(true);
     try {
       const res = await axios.get(`${API}/payments/stripe/status/${sessionId}`);
@@ -82,7 +82,7 @@ export default function SubscriptionPage() {
       }
     } catch { }
     setLoading(false);
-  };
+  }, [refreshUser, user?.role, navigate]);
 
   const validateCoupon = async () => {
     if (!couponCode.trim()) return;
