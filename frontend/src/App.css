@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap');
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -111,7 +111,7 @@ body.ui-modern h6 {
   font-family: "Plus Jakarta Sans", "Manrope", sans-serif;
   letter-spacing: -0.025em;
 }
-body.ui-modern.dark {
+html.dark body.ui-modern {
   background: var(--dlc-navy);
   color: #F8FBFF;
 }
@@ -121,7 +121,7 @@ body.ui-modern .card {
   border-radius: 18px;
   box-shadow: 0 10px 30px rgba(11,29,54,.07);
 }
-body.ui-modern.dark .card {
+html.dark body.ui-modern .card {
   background: #12294A;
   border-color: rgba(140,226,250,.16);
   box-shadow: 0 14px 34px rgba(0,0,0,.20);
@@ -176,20 +176,20 @@ body.ui-modern .rounded-lg { border-radius: 14px; }
 body.ui-modern .rounded-xl { border-radius: 18px; }
 body.ui-modern .rounded-2xl { border-radius: 22px; }
 body.ui-modern .shadow-lg { box-shadow: 0 14px 34px rgba(11,29,54,.12); }
-body.ui-modern.dark [class*="bg-slate-50"],
-body.ui-modern.dark [class*="bg-white"] {
+html.dark body.ui-modern [class*="bg-slate-50"],
+html.dark body.ui-modern [class*="bg-white"] {
   background-color: #102541 !important;
 }
-body.ui-modern.dark [class*="border-slate-200"],
-body.ui-modern.dark [class*="border-slate-300"] {
+html.dark body.ui-modern [class*="border-slate-200"],
+html.dark body.ui-modern [class*="border-slate-300"] {
   border-color: rgba(140,226,250,.16) !important;
 }
-body.ui-modern.dark [class*="text-[#050A30]"],
-body.ui-modern.dark [class*="text-slate-700"],
-body.ui-modern.dark [class*="text-slate-800"] {
+html.dark body.ui-modern [class*="text-[#050A30]"],
+html.dark body.ui-modern [class*="text-slate-700"],
+html.dark body.ui-modern [class*="text-slate-800"] {
   color: #F4F8FC !important;
 }
-body.ui-modern:not(.dark) [class*="text-[#050A30]"] { color: var(--dlc-navy) !important; }
+html:not(.dark) body.ui-modern [class*="text-[#050A30]"] { color: var(--dlc-navy) !important; }
 body.ui-modern .bg-[#050A30],
 body.ui-modern [class*="bg-[#050A30]"] { background-color: var(--dlc-navy) !important; }
 body.ui-modern .bg-[#0000FF],
