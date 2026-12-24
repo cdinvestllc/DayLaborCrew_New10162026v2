@@ -77,10 +77,12 @@ jobs:
             fi
           fi
       - name: Install exact locked frontend dependencies
+        id: install-deps
         run: npm ci --legacy-peer-deps --no-audit --no-fund
       - name: Audit frontend dependencies
         run: npm audit --audit-level=high
       - name: Build production bundle
+        if: always() && steps.install-deps.outcome == 'success'
         run: npm run build
 
   repository-history-secret-scan:
