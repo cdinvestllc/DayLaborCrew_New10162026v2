@@ -334,13 +334,27 @@ async def verify_stripe_session(session_id: str, tx: dict) -> dict:
     if session.get("amount_total") != expected_amount:
         raise HTTPException(status_code=409, detail="Stripe payment amount does not match transaction")
     metadata = session.get("metadata") or {}
-    if metadata.get("user_id") != tx.get("user_id"):
-        raise HTTPException(status_code=409, detail="Stripe payment owner does not match transaction")
-    if tx.get("plan") == "boost":
-        if metadata.get("type") != "boost" or metadata.get("job_id") != tx.get("job_id"):
-            raise HTTPException(status_code=409, detail="Stripe boost metadata does not match transaction")
-    elif metadata.get("plan") != tx.get("plan"):
-        raise HTTPException(status_code=409, detail="Stripe plan metadata does not match transaction")
+    plan = tx.get("plan")
+    if plan == "guest_job":
+        if metadata.get("type") != "guest_job" or metadata.get("guest_job_id") != tx.get("guest_job_id"):
+            raise HTTPException(status_code=409, detail="Stripe guest-job metadata does not match transaction")
+    else:
+        if metadata.get("user_id") != tx.get("user_id"):
+            raise HTTPException(status_code=409, detail="Stripe payment owner does not match transaction")
+        if plan == "boost":
+            if metadata.get("type") != "boost" or metadata.get("job_id") != tx.get("job_id"):
+                raise HTTPException(status_code=409, detail="Stripe boost metadata does not match transaction")
+        elif plan == "verified_contractor":
+            if metadata.get("type") != "verified_contractor":
+                raise HTTPException(status_code=409, detail="Stripe verification metadata does not match transaction")
+        elif plan == "contact_unlock":
+            if metadata.get("type") != "contact_unlock" or metadata.get("target_id") != tx.get("target_id"):
+                raise HTTPException(status_code=409, detail="Stripe contact-unlock metadata does not match transaction")
+        elif plan in PLANS:
+            if metadata.get("plan") != plan:
+                raise HTTPException(status_code=409, detail="Stripe plan metadata does not match transaction")
+        else:
+            raise HTTPException(status_code=409, detail="Unsupported Stripe transaction type")
     return session
 
 
@@ -807,6 +821,10 @@ async def verified_contractor_status(session_id: str, request: Request, current_
     status = await stripe.get_checkout_status(session_id)
     if status.metadata.get("user_id") not in (None, current_user["id"]) and current_user.get("role") not in ("admin", "super_admin"):
         raise HTTPException(status_code=404, detail="Payment not found")
+    if status.payment_status == "paid":
+        if not tx:
+            raise HTTPException(status_code=404, detail="Payment not found")
+        await verify_stripe_session(session_id, tx)
 
     paid_tx = None
     if status.payment_status == "paid":
@@ -897,10 +915,12 @@ async def contact_unlock_status(session_id: str, request: Request, current_user:
     if not tx or tx.get("plan") != "contact_unlock":
         raise HTTPException(status_code=404, detail="Payment not found")
     if tx.get("payment_status") != "paid":
+        require_stripe_configured()
         stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url="")
         status = await stripe.get_checkout_status(session_id)
         if status.payment_status != "paid":
             return {"payment_status": status.payment_status}
+        await verify_stripe_session(session_id, tx)
         tx = await db.payment_transactions.find_one_and_update(
             {"session_id": session_id, "payment_status": {"$ne": "paid"}},
             {"$set": {"payment_status": "paid", "updated_at": now_str()}}) or tx
@@ -971,10 +991,15 @@ async def guest_job_status(session_id: str, request: Request):
         raise HTTPException(status_code=404, detail="Payment not found")
     if guest["status"] == "published":
         return {"payment_status": "paid", "published": True, "job_id": guest["job_id"]}
+    require_stripe_configured()
+    tx = await db.payment_transactions.find_one({"session_id": session_id, "plan": "guest_job"}, {"_id": 0})
+    if not tx or tx.get("guest_job_id") != guest["id"]:
+        raise HTTPException(status_code=404, detail="Payment not found")
     stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url="")
     status = await stripe.get_checkout_status(session_id)
-    if status.payment_status != "paid" or status.metadata.get("guest_job_id") != guest["id"]:
+    if status.payment_status != "paid":
         return {"payment_status": status.payment_status, "published": False}
+    await verify_stripe_session(session_id, tx)
     job_id = str(uuid.uuid4())
     claimed = await db.guest_jobs.find_one_and_update(
         {"id": guest["id"], "status": "pending_payment"}, {"$set": {"status": "published", "job_id": job_id, "paid_at": now_str()}})
