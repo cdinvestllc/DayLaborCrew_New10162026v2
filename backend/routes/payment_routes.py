@@ -428,6 +428,32 @@ async def fulfill_stripe_transaction(session_id: str):
                 raise ValueError("Boost job ownership does not match payment transaction")
             boost_until = (datetime.now(timezone.utc) + timedelta(days=BOOST_DURATION_DAYS)).isoformat()
             await db.jobs.update_one({"id": job_id}, {"$set": {"is_featured": True, "boost_expires_at": boost_until}})
+        elif claim.get("plan") == "verified_contractor":
+            user_id = claim.get("user_id")
+            target = await db.users.find_one({"id": user_id}, {"_id": 0, "verified_expires_at": 1})
+            if not target:
+                raise HTTPException(status_code=404, detail="Verification account not found")
+            current = _parse_dt(target.get("verified_expires_at"))
+            new_expiry = (max(current, now) if current else now) + timedelta(days=365)
+            await db.users.update_one(
+                {"id": user_id},
+                {"$set": {"is_verified_contractor": True, "verified_at": now_str(),
+                          "verified_expires_at": new_expiry.isoformat(), "verification_expired": False}}
+            )
+            try:
+                from utils.email_utils import send_verified_contractor_email
+                paid_user = await db.users.find_one(
+                    {"id": user_id}, {"_id": 0, "email": 1, "name": 1, "company_name": 1}
+                )
+                if paid_user:
+                    settings = await db.settings.find_one({}, {"_id": 0})
+                    fee = float((settings or {}).get("verified_contractor_fee", DEFAULT_VERIFIED_FEE))
+                    await send_verified_contractor_email(
+                        email=paid_user["email"], name=paid_user["name"],
+                        company_name=paid_user.get("company_name", ""), fee=fee
+                    )
+            except Exception:
+                logger.exception("Verified-contractor confirmation email failed")
         else:
             plan = claim.get("plan")
             if plan not in PLANS:
@@ -462,7 +488,7 @@ async def stripe_webhook(request: Request):
         if event.payment_status == "paid":
             tx = await db.payment_transactions.find_one({"session_id": event.session_id}, {"_id": 0})
             # Guest-job and contact-unlock transactions have their own atomic status handlers.
-            if tx and (tx.get("plan") in PLANS or tx.get("plan") == "boost"):
+            if tx and (tx.get("plan") in PLANS or tx.get("plan") in ("boost", "verified_contractor")):
                 await fulfill_stripe_transaction(event.session_id)
     except Exception as e:
         logger.exception("Stripe webhook processing failed")
