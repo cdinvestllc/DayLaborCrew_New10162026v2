@@ -566,3 +566,65 @@ def test_checkout_origin_fails_closed_when_no_trusted_origins_exist(monkeypatch)
         payments._origin(None, {"origin_url": "https://attacker.example"})
     assert exc.value.status_code == 503
 
+
+
+def test_stripe_webhook_fails_closed_when_webhook_secret_missing(monkeypatch):
+    monkeypatch.setattr(payments, "STRIPE_API_KEY", "sk_test_unit")
+    env = {key: value for key, value in os.environ.items() if key != "STRIPE_WEBHOOK_SECRET"}
+    monkeypatch.setattr(payments.os, "environ", env)
+    with pytest.raises(HTTPException) as exc:
+        run(payments.stripe_webhook(FakeWebhookRequest()))
+    assert exc.value.status_code == 503
+
+
+def test_stripe_webhook_dispatches_verified_contractor_fulfillment(monkeypatch):
+    class FakeStripe:
+        def __init__(self, **kwargs):
+            pass
+        async def handle_webhook(self, body, signature):
+            return type("Event", (), {"payment_status": "paid", "session_id": "cs_test_verified"})()
+
+    tx = FakeCollection({
+        "session_id": "cs_test_verified", "plan": "verified_contractor",
+        "payment_method": "stripe", "payment_status": "pending", "user_id": "test-user-1",
+    })
+    monkeypatch.setattr(payments, "STRIPE_API_KEY", "sk_test_unit")
+    monkeypatch.setattr(payments.os, "environ", {**os.environ, "STRIPE_WEBHOOK_SECRET": "whsec_test_only"})
+    monkeypatch.setattr(payments, "StripeCheckout", FakeStripe)
+    monkeypatch.setattr(payments, "db", type("FakeDB", (), {"payment_transactions": tx})())
+    fulfilled = []
+    async def fulfill(session_id):
+        fulfilled.append(session_id)
+    monkeypatch.setattr(payments, "fulfill_stripe_transaction", fulfill)
+
+    assert run(payments.stripe_webhook(FakeWebhookRequest())) == {"status": "ok"}
+    assert fulfilled == ["cs_test_verified"]
+
+
+def test_concurrent_duplicate_subscription_fulfillment_grants_once(monkeypatch):
+    now = datetime.now(timezone.utc)
+    users = FakeCollection({
+        "id": "test-user-1", "email": "unit-test@example.invalid", "name": "Unit Test",
+        "role": "crew", "subscription_plan": "crew_monthly",
+        "subscription_end": (now - timedelta(days=1)).isoformat(),
+        "processed_payment_sessions": [],
+    })
+    monkeypatch.setattr(payments, "db", type("FakeDB", (), {"users": users, "coupons": FakeCollection({})})())
+    emails = []
+    async def fake_email(*args):
+        emails.append(args)
+    monkeypatch.setattr(payments, "send_subscription_email", fake_email)
+
+    async def exercise():
+        return await asyncio.gather(*[
+            payments.update_subscription(
+                "test-user-1", "crew_monthly", 30, "stripe", 19.99,
+                payment_session_id="cs_test_concurrent"
+            )
+            for _ in range(8)
+        ])
+
+    results = run(exercise())
+    assert len(set(results)) == 1
+    assert users.document["processed_payment_sessions"] == ["cs_test_concurrent"]
+    assert len(emails) == 1
