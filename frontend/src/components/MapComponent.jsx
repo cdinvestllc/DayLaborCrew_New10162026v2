@@ -142,15 +142,11 @@ export default function MapComponent({
 
     const initializeMap = async () => {
       try {
-        const [maplibreModule] = await Promise.all([
-          import("maplibre-gl"),
-          import("maplibre-gl/dist/maplibre-gl.css"),
-        ]);
+        const mapApi = await import("./maps/maplibreEngine");
         if (disposed || !mapContainer.current || mapRef.current) return;
 
-        const { Map, NavigationControl, GeolocateControl, Marker, Popup } = maplibreModule;
-        mapApiRef.current = { Marker, Popup };
-        const map = new Map({
+        mapApiRef.current = mapApi;
+        const map = new mapApi.Map({
           container: mapContainer.current,
           style: OSM_STYLE,
           center: toLngLat(userLocation) || US_CENTER,
@@ -162,10 +158,10 @@ export default function MapComponent({
         mapRef.current = map;
 
         // Navigation controls (zoom in/out + compass)
-        map.addControl(new NavigationControl({ showCompass: true, showZoom: true }), "top-right");
+        map.addControl(new mapApiRef.current.NavigationControl({ showCompass: true, showZoom: true }), "top-right");
 
         // Geolocate control
-        map.addControl(new GeolocateControl({
+        map.addControl(new mapApiRef.current.GeolocateControl({
           positionOptions: { enableHighAccuracy: true },
           trackUserLocation: false,
           showAccuracyCircle: false,

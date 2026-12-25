@@ -11,11 +11,10 @@ export default function VerifiedContractorsMap({ contractors, onSelect, selected
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [maplibreModule] = await Promise.all([import("maplibre-gl"), import("maplibre-gl/dist/maplibre-gl.css")]);
-      const { Map, NavigationControl, GeolocateControl } = maplibreModule;
+      const mapApi = await import("../../components/maps/maplibreEngine");
       if (cancelled || !mapRef.current || mapInstance.current) return;
-      libRef.current = { Marker: maplibreModule.Marker, LngLatBounds: maplibreModule.LngLatBounds };
-      const map = new Map({
+      libRef.current = { Marker: mapApi.Marker, LngLatBounds: mapApi.LngLatBounds };
+      const map = new mapApi.Map({
         container: mapRef.current,
         style: {
           version: 8,
@@ -27,8 +26,8 @@ export default function VerifiedContractorsMap({ contractors, onSelect, selected
         zoom: 3.5,
         maxBounds: [[-180, -85], [180, 85]],
       });
-      map.addControl(new NavigationControl(), "top-right");
-      map.addControl(new GeolocateControl({ positionOptions: { enableHighAccuracy: true } }), "top-right");
+      map.addControl(new mapApi.NavigationControl(), "top-right");
+      map.addControl(new mapApi.GeolocateControl({ positionOptions: { enableHighAccuracy: true } }), "top-right");
       map.on("load", () => { map.resize(); setReady(true); });
       mapInstance.current = map;
     })().catch(err => console.error("Map failed to initialise", err));
