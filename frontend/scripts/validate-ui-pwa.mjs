@@ -29,7 +29,7 @@ check("Public landing route exists", /path="\/"[\s\S]*LandingPage/.test(app));
 check("Crew route is role-protected", /path="\/crew\/dashboard"[\s\S]*roles=\{\["crew"\]\}/.test(app));
 check("Contractor route is role-protected", /path="\/contractor\/dashboard"[\s\S]*roles=\{\["contractor"\]\}/.test(app));
 check("Admin route is role-protected", /path="\/admin\/dashboard"[\s\S]*roles=\{\["admin", "super_admin"\]\}/.test(app));
-check("Crew dashboard uses shared navigation and map component", /<Navbar/.test(crew) && /MapComponent/.test(crew));
+check("Crew dashboard uses shared navigation, translations, and map component", /<Navbar/.test(crew) && /useLanguage/.test(crew) && /MapComponent/.test(crew));
 check("Contractor dashboard uses shared navigation and map component", /<Navbar/.test(contractor) && /MapComponent/.test(contractor));
 check("Admin dashboard retains shared navigation, bilingual labels, and UI fallback setting", /<Navbar/.test(admin) && /useLanguage/.test(admin) && /translate\(t.label\)/.test(admin) && /admin-ui-style-setting/.test(admin) && /uiStyle === "classic"/.test(admin));
 check("Modern UI is the fresh-browser default", /readPreference\("tdl_ui_style", "modern", UI_STYLES\)/.test(theme));
