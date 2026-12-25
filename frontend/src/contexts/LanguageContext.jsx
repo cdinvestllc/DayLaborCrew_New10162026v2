@@ -121,7 +121,27 @@ const ES = {
   "End Date/Time": "Fecha y hora de finalización",
   "Pay Rate ($/hr) *": "Pago por hora ($) *",
   "Job Location *": "Ubicación del trabajo *",
-  "Post Job Now": "Publicar trabajo ahora"
+  "Post Job Now": "Publicar trabajo ahora",
+  "Overview": "Resumen",
+  "Users": "Usuarios",
+  "Jobs": "Trabajos",
+  "Payments": "Pagos",
+  "Trades": "Oficios",
+  "CMS": "Contenido",
+  "Ads": "Anuncios",
+  "Map Monitor": "Monitor del mapa",
+  "Bulk Email": "Correo masivo",
+  "Messages": "Mensajes",
+  "Coupons": "Cupones",
+  "Activity Log": "Registro de actividad",
+  "Settings": "Configuración",
+  "Interface appearance": "Apariencia de la interfaz",
+  "Switch the visual design for this browser. This does not change account data or application behavior.": "Cambia el diseño visual de este navegador. No modifica los datos de la cuenta ni el funcionamiento de la aplicación.",
+  "Classic UI": "Interfaz clásica",
+  "New UI": "Nueva interfaz",
+  "DayLaborCrew brand design": "Diseño de marca DayLaborCrew",
+  "Original interface": "Interfaz original",
+  "Saved locally and reversible at any time.": "Guardado localmente y reversible en cualquier momento."
 
 };
 
