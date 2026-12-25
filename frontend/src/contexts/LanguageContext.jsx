@@ -77,16 +77,37 @@ const ES = {
 };
 
 const LanguageContext = createContext(null);
+const SUPPORTED_LANGUAGES = new Set(["en", "es"]);
+
+function readLanguage() {
+  try {
+    const saved = window.localStorage.getItem("tdl_lang");
+    return SUPPORTED_LANGUAGES.has(saved) ? saved : "en";
+  } catch {
+    return "en";
+  }
+}
+
+function writeLanguage(value) {
+  try { window.localStorage.setItem("tdl_lang", value); } catch {
+    // Language selection remains usable when browser storage is unavailable.
+  }
+}
 
 export function LanguageProvider({ children }) {
-  const [lang, setLang] = useState(() => localStorage.getItem("tdl_lang") || "en");
+  const [lang, setLang] = useState(readLanguage);
   useEffect(() => {
-    localStorage.setItem("tdl_lang", lang);
-    document.documentElement.lang = lang;
+    const safeLang = SUPPORTED_LANGUAGES.has(lang) ? lang : "en";
+    writeLanguage(safeLang);
+    document.documentElement.lang = safeLang;
+    if (safeLang !== lang) setLang(safeLang);
   }, [lang]);
   const t = useCallback((text) => (lang === "es" && text ? ES[text] ?? text : text), [lang]);
+  const changeLanguage = useCallback((next) => {
+    if (SUPPORTED_LANGUAGES.has(next)) setLang(next);
+  }, []);
   return (
-    <LanguageContext.Provider value={{ lang, setLang, t, toggleLang: () => setLang(l => (l === "es" ? "en" : "es")) }}>
+    <LanguageContext.Provider value={{ lang, setLang: changeLanguage, t, toggleLang: () => changeLanguage(lang === "es" ? "en" : "es") }}>
       {children}
     </LanguageContext.Provider>
   );
