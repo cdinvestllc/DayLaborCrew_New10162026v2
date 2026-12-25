@@ -60,6 +60,8 @@ jobs:
           grep -q 'function readPreference' src/contexts/ThemeContext.jsx
           grep -q 'allowedValues.has(value)' src/contexts/ThemeContext.jsx
           ! grep -E -q 'nodeVersion|systemMemory|process.memoryUsage|os\.platform' vite.config.mjs
+      - name: Validate role UI, bilingual wiring, responsive styles, and PWA offline behavior
+        run: npm run validate:ui-pwa
       - name: Build Vite production bundle
         run: npm run build
       - name: Verify preserved PWA artifacts
@@ -67,6 +69,8 @@ jobs:
           test -f build/index.html
           test -f build/sw.js
           test -f build/manifest.json
+          test -f build/offline.html
+          test -f build/daylaborcrew-mark.svg
       - name: Commit generated lockfile on migration branch
         if: github.event_name == 'push'
         run: |
