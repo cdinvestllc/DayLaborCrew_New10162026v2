@@ -93,7 +93,11 @@ self.addEventListener("push", event => {
 
 self.addEventListener("notificationclick", event => {
   event.notification.close();
-  const target = new URL(event.notification.data?.url || "/", self.location.origin).href;
+  let target = "/";
+  try {
+    const candidate = new URL(event.notification.data?.url || "/", self.location.origin);
+    if (candidate.origin === self.location.origin) target = candidate.href;
+  } catch {}
   event.waitUntil(self.clients.matchAll({type:"window", includeUncontrolled:true}).then(windows => {
     const existing = windows.find(client => client.url === target && "focus" in client);
     if (existing) return existing.focus();
