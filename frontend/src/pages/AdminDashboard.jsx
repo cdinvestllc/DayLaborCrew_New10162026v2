@@ -2240,7 +2240,7 @@ export default function AdminDashboard() {
                 </button>
               </div>
             </div>
-            <p className="text-xs text-slate-400 mt-3">Current selection: {uiStyle === "modern" ? translate("DayLaborCrew brand design") : translate("Original interface")}. {translate("Saved locally and reversible at any time.")}</p>
+            <p className="text-xs text-slate-400 mt-3">{translate("Current selection:")} {uiStyle === "modern" ? translate("DayLaborCrew brand design") : translate("Original interface")}. {translate("Saved locally and reversible at any time.")}</p>
           </div>
         )}
 
