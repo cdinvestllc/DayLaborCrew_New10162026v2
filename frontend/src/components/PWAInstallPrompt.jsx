@@ -1,41 +1,54 @@
 import React, { useState, useEffect } from "react";
 import { Download, X } from "lucide-react";
 
+function readFlag(key) {
+  try { return window.localStorage.getItem(key) === "true"; } catch { return false; }
+}
+function writeFlag(key) {
+  try { window.localStorage.setItem(key, "true"); } catch {
+    // Installation remains available for this session when storage is blocked.
+  }
+}
+
 export default function PWAInstallPrompt() {
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [showPrompt, setShowPrompt] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
+  const [dismissed, setDismissed] = useState(() => readFlag("pwa-prompt-dismissed"));
 
   useEffect(() => {
-    // Check if already dismissed
-    if (localStorage.getItem("pwa-prompt-dismissed")) return;
+    const standalone = window.matchMedia?.("(display-mode: standalone)")?.matches
+      || window.navigator.standalone === true;
+    if (dismissed || standalone || readFlag("pwa-installed")) return undefined;
 
-    const handler = (e) => {
-      e.preventDefault();
-      setDeferredPrompt(e);
-      // Show prompt after 30s or on specific trigger
-      setTimeout(() => setShowPrompt(true), 30000);
+    let timer;
+    const handler = event => {
+      event.preventDefault();
+      setDeferredPrompt(event);
+      timer = window.setTimeout(() => setShowPrompt(true), 30000);
     };
-
     window.addEventListener("beforeinstallprompt", handler);
-    return () => window.removeEventListener("beforeinstallprompt", handler);
-  }, []);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", handler);
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [dismissed]);
 
   const install = async () => {
     if (!deferredPrompt) return;
-    deferredPrompt.prompt();
-    const result = await deferredPrompt.userChoice;
-    setDeferredPrompt(null);
-    setShowPrompt(false);
-    if (result.outcome === "accepted") {
-      localStorage.setItem("pwa-installed", "true");
+    try {
+      await deferredPrompt.prompt();
+      const result = await deferredPrompt.userChoice;
+      if (result?.outcome === "accepted") writeFlag("pwa-installed");
+    } finally {
+      setDeferredPrompt(null);
+      setShowPrompt(false);
     }
   };
 
   const dismiss = () => {
     setShowPrompt(false);
     setDismissed(true);
-    localStorage.setItem("pwa-prompt-dismissed", "true");
+    writeFlag("pwa-prompt-dismissed");
   };
 
   if (!showPrompt || dismissed) return null;
@@ -49,7 +62,7 @@ export default function PWAInstallPrompt() {
         </div>
         <div className="flex-1 min-w-0">
           <p className="font-bold text-sm mb-0.5">Add to Home Screen</p>
-          <p className="text-slate-400 text-xs">Install TheDayLaborers for quick access — works offline too!</p>
+          <p className="text-slate-400 text-xs">Install DayLaborCrew for quick access. Previously cached public app content may be available offline.</p>
           <div className="flex gap-2 mt-3">
             <button onClick={install} data-testid="pwa-install-btn"
               className="flex-1 bg-[#0000FF] text-white py-2 rounded-lg text-xs font-bold hover:bg-blue-600 transition-colors">
@@ -61,7 +74,7 @@ export default function PWAInstallPrompt() {
             </button>
           </div>
         </div>
-        <button onClick={dismiss} className="text-slate-500 hover:text-white -mt-1"><X className="w-4 h-4" /></button>
+        <button onClick={dismiss} aria-label="Dismiss install prompt" className="text-slate-500 hover:text-white -mt-1"><X className="w-4 h-4" /></button>
       </div>
     </div>
   );
