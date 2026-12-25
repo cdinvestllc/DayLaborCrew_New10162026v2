@@ -114,6 +114,7 @@ export default function MapComponent({
 }) {
   const mapContainer = useRef(null);
   const mapRef = useRef(null);
+  const mapApiRef = useRef(null);
   const markersRef = useRef([]);
   const [mapReady, setMapReady] = useState(false);
   const prevFlyTo = useRef(null);
@@ -147,8 +148,9 @@ export default function MapComponent({
         ]);
         if (disposed || !mapContainer.current || mapRef.current) return;
 
-        const maplibregl = maplibreModule.default;
-        const map = new maplibregl.Map({
+        const { Map, NavigationControl, GeolocateControl, Marker, Popup } = maplibreModule;
+        mapApiRef.current = { Marker, Popup };
+        const map = new Map({
           container: mapContainer.current,
           style: OSM_STYLE,
           center: toLngLat(userLocation) || US_CENTER,
@@ -160,10 +162,10 @@ export default function MapComponent({
         mapRef.current = map;
 
         // Navigation controls (zoom in/out + compass)
-        map.addControl(new maplibregl.NavigationControl({ showCompass: true, showZoom: true }), "top-right");
+        map.addControl(new NavigationControl({ showCompass: true, showZoom: true }), "top-right");
 
         // Geolocate control
-        map.addControl(new maplibregl.GeolocateControl({
+        map.addControl(new GeolocateControl({
           positionOptions: { enableHighAccuracy: true },
           trackUserLocation: false,
           showAccuracyCircle: false,
@@ -203,6 +205,7 @@ export default function MapComponent({
         mapRef.current.remove();
         mapRef.current = null;
       }
+      mapApiRef.current = null;
       setMapReady(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -226,7 +229,7 @@ export default function MapComponent({
 
   // Render markers
   useEffect(() => {
-    if (!mapRef.current || !mapReady) return;
+    if (!mapRef.current || !mapReady || !mapApiRef.current) return;
     markersRef.current.forEach((m) => m.remove());
     markersRef.current = [];
 
@@ -237,8 +240,8 @@ export default function MapComponent({
     if (userLngLat) {
       const dot = el("div", "width:18px;height:18px;background:#10B981;border-radius:50%;border:3px solid white;box-shadow:0 0 0 6px rgba(16,185,129,0.25);cursor:default");
       dot.title = "Your Location";
-      add(new maplibregl.Marker({ element: dot }).setLngLat(userLngLat)
-        .setPopup(new maplibregl.Popup({ offset: 14, closeButton: false }).setDOMContent(
+      add(new mapApiRef.current.Marker({ element: dot }).setLngLat(userLngLat)
+        .setPopup(new mapApiRef.current.Popup({ offset: 14, closeButton: false }).setDOMContent(
           el("div", "font-family:Inter,sans-serif;font-size:12px;font-weight:bold;color:#047857;padding:2px 4px", "Your Location"))));
     }
 
@@ -253,8 +256,8 @@ export default function MapComponent({
       pin.addEventListener("mouseenter", () => { pin.style.transform = "rotate(-45deg) scale(1.2)"; });
       pin.addEventListener("mouseleave", () => { pin.style.transform = "rotate(-45deg) scale(1)"; });
       if (onJobClick) pin.addEventListener("click", () => onJobClick(job));
-      add(new maplibregl.Marker({ element: pin }).setLngLat(lngLat)
-        .setPopup(new maplibregl.Popup({ offset: 24, maxWidth: "240px" }).setDOMContent(jobPopupNode(job))));
+      add(new mapApiRef.current.Marker({ element: pin }).setLngLat(lngLat)
+        .setPopup(new mapApiRef.current.Popup({ offset: 24, maxWidth: "240px" }).setDOMContent(jobPopupNode(job))));
     });
 
     crew.forEach((member) => {
@@ -273,8 +276,8 @@ export default function MapComponent({
       } else {
         dot.textContent = initials(member.name);
       }
-      add(new maplibregl.Marker({ element: dot }).setLngLat(lngLat)
-        .setPopup(new maplibregl.Popup({ offset: 18, closeButton: true, maxWidth: "240px" }).setDOMContent(crewPopupNode(member, onCrewOffer))));
+      add(new mapApiRef.current.Marker({ element: dot }).setLngLat(lngLat)
+        .setPopup(new mapApiRef.current.Popup({ offset: 18, closeButton: true, maxWidth: "240px" }).setDOMContent(crewPopupNode(member, onCrewOffer))));
     });
     return () => { markersRef.current.forEach((m) => m.remove()); markersRef.current = []; };
   }, [jobs, crew, userLocation, mapReady, distanceFilter, onJobClick, onCrewOffer]);
