@@ -49,6 +49,7 @@ check("Manifest icon resolves to an existing public asset", manifest.icons?.leng
 check("Offline navigation falls back to cached app shell or offline page", /request\.mode === "navigate"/.test(worker) && /caches\.match\("\/offline\.html"\)/.test(worker));
 check("Authenticated API paths are never added to shared API cache", /CACHEABLE_API_PATHS = new Set/.test(worker) && /if \(!cacheable\)/.test(worker));
 check("Public API cache is an explicit allowlist", /\/api\/public\/settings/.test(worker) && /\/api\/public\/verified-contractors/.test(worker) && /\/api\/payments\/plans/.test(worker));
+check("Static cache excludes arbitrary user uploads and dynamic same-origin content", /url\.pathname\.startsWith\("\/assets\/"\)/.test(worker) && /if \(!staticAsset\) return/.test(worker));
 
 console.log(`UI/PWA structural acceptance: ${checks.length} checks passed`);
 for (const name of checks) console.log(`PASS ${name}`);
