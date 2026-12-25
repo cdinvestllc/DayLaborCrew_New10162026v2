@@ -41,7 +41,7 @@ jobs:
         run: npm audit --audit-level=high
       - name: Check CRA-only references were migrated
         run: |
-          ! grep -R -n -E 'process\.env\.REACT_APP_|%PUBLIC_URL%' src index.html
+          ! grep -R -n -E 'process\\.env\\.REACT_APP_|%PUBLIC_URL%' src index.html
           ! grep -n 'envPrefix.*REACT_APP_' vite.config.mjs
           grep -q 'import.meta.env.REACT_APP_BACKEND_URL' vite.config.mjs
           grep -q 'import.meta.env.REACT_APP_PAYPAL_CLIENT_ID' vite.config.mjs
@@ -59,11 +59,13 @@ jobs:
           grep -q 'uiStyle === "classic"' src/pages/AdminDashboard.jsx
           grep -q 'function readPreference' src/contexts/ThemeContext.jsx
           grep -q 'allowedValues.has(value)' src/contexts/ThemeContext.jsx
-          ! grep -E -q 'nodeVersion|systemMemory|process.memoryUsage|os\.platform' vite.config.mjs
+          ! grep -E -q 'nodeVersion|systemMemory|process.memoryUsage|os\\.platform' vite.config.mjs
       - name: Validate role UI, bilingual wiring, responsive styles, and PWA offline behavior
         run: npm run validate:ui-pwa
       - name: Build Vite production bundle
         run: npm run build
+      - name: Enforce lazy-loaded bundle size budgets
+        run: node scripts/check-bundle-budget.mjs
       - name: Verify preserved PWA artifacts
         run: |
           test -f build/index.html
