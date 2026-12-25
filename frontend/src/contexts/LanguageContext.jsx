@@ -140,6 +140,7 @@ const ES = {
   "Classic UI": "Interfaz clásica",
   "New UI": "Nueva interfaz",
   "DayLaborCrew brand design": "Diseño de marca DayLaborCrew",
+  "Current selection:": "Selección actual:",
   "Original interface": "Interfaz original",
   "Saved locally and reversible at any time.": "Guardado localmente y reversible en cualquier momento."
 
