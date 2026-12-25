@@ -381,7 +381,7 @@ def test_stripe_webhook_rejects_invalid_signature_without_fulfillment(monkeypatc
 
     with pytest.raises(HTTPException) as exc:
         run(payments.stripe_webhook(FakeWebhookRequest(signature="invalid")))
-    assert exc.value.status_code == 500
+    assert exc.value.status_code == 400
     assert fulfilled == []
 
 
@@ -630,3 +630,19 @@ def test_concurrent_duplicate_subscription_fulfillment_grants_once(monkeypatch):
     assert len(set(results)) == 1
     assert users.document["processed_payment_sessions"] == ["cs_test_concurrent"]
     assert len(emails) == 1
+
+
+def test_stripe_webhook_rejects_missing_signature_header(monkeypatch):
+    class FakeStripe:
+        def __init__(self, **kwargs):
+            pass
+        async def handle_webhook(self, body, signature):
+            assert signature == ""
+            raise ValueError("Missing Stripe signature")
+
+    monkeypatch.setattr(payments, "STRIPE_API_KEY", "sk_test_unit")
+    monkeypatch.setattr(payments.os, "environ", {**os.environ, "STRIPE_WEBHOOK_SECRET": "whsec_test_only"})
+    monkeypatch.setattr(payments, "StripeCheckout", FakeStripe)
+    with pytest.raises(HTTPException) as exc:
+        run(payments.stripe_webhook(FakeWebhookRequest(signature="")))
+    assert exc.value.status_code == 400
