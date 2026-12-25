@@ -19,6 +19,7 @@ const navbar = read("src/components/Navbar.jsx");
 const admin = read("src/pages/AdminDashboard.jsx");
 const crew = read("src/pages/CrewDashboard.jsx");
 const contractor = read("src/pages/ContractorDashboard.jsx");
+const mapComponent = read("src/components/MapComponent.jsx");
 const landing = read("src/pages/LandingPage.jsx");
 const styles = read("src/App.css");
 const worker = read("public/sw.js");
@@ -31,6 +32,7 @@ check("Contractor route is role-protected", /path="\/contractor\/dashboard"[\s\S
 check("Admin route is role-protected", /path="\/admin\/dashboard"[\s\S]*roles=\{\["admin", "super_admin"\]\}/.test(app));
 check("Crew dashboard uses shared navigation, translations, and map component", /<Navbar/.test(crew) && /useLanguage/.test(crew) && /MapComponent/.test(crew));
 check("Contractor dashboard uses shared navigation and map component", /<Navbar/.test(contractor) && /MapComponent/.test(contractor));
+check("Map component uses MapLibre with OpenStreetMap attribution", /maplibre-gl/.test(mapComponent) && /tile\.openstreetmap\.org/.test(mapComponent) && /openstreetmap\.org\/copyright/.test(mapComponent));
 check("Admin dashboard retains shared navigation, bilingual labels, and UI fallback setting", /<Navbar/.test(admin) && /useLanguage/.test(admin) && /translate\(t.label\)/.test(admin) && /admin-ui-style-setting/.test(admin) && /uiStyle === "classic"/.test(admin));
 check("Modern UI is the fresh-browser default", /readPreference\("tdl_ui_style", "modern", UI_STYLES\)/.test(theme));
 check("UI preference accepts only modern/classic", /new Set\(\["modern", "classic"\]\)/.test(theme) && /allowedValues\.has\(value\)/.test(theme));
