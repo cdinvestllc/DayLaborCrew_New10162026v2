@@ -31,7 +31,7 @@ check("Contractor route is role-protected", /path="\/contractor\/dashboard"[\s\S
 check("Admin route is role-protected", /path="\/admin\/dashboard"[\s\S]*roles=\{\["admin", "super_admin"\]\}/.test(app));
 check("Crew dashboard uses shared navigation and map component", /<Navbar/.test(crew) && /MapComponent/.test(crew));
 check("Contractor dashboard uses shared navigation and map component", /<Navbar/.test(contractor) && /MapComponent/.test(contractor));
-check("Admin dashboard retains shared navigation and UI fallback setting", /<Navbar/.test(admin) && /admin-ui-style-setting/.test(admin) && /uiStyle === "classic"/.test(admin));
+check("Admin dashboard retains shared navigation, bilingual labels, and UI fallback setting", /<Navbar/.test(admin) && /useLanguage/.test(admin) && /translate\(t.label\)/.test(admin) && /admin-ui-style-setting/.test(admin) && /uiStyle === "classic"/.test(admin));
 check("Modern UI is the fresh-browser default", /readPreference\("tdl_ui_style", "modern", UI_STYLES\)/.test(theme));
 check("UI preference accepts only modern/classic", /new Set\(\["modern", "classic"\]\)/.test(theme) && /allowedValues\.has\(value\)/.test(theme));
 check("UI preference storage handles unavailable localStorage", /function readPreference/.test(theme) && /catch/.test(theme));
