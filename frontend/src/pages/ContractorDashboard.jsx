@@ -314,7 +314,7 @@ export default function ContractorDashboard() {
             <button onClick={() => setShowJobForm(true)}
               className="flex items-center gap-2 bg-[#0000FF] text-white px-4 py-2.5 rounded-xl font-bold hover:bg-blue-700 transition-colors"
               data-testid="post-job-btn">
-              <Plus className="w-4 h-4" /> Post Job
+              <Plus className="w-4 h-4" /> {t("Post Job")}
             </button>
           </div>
         </div>
