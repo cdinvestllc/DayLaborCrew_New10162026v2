@@ -69,6 +69,12 @@ self.addEventListener("fetch", event => {
     return;
   }
 
+  const staticAsset = url.pathname.startsWith("/assets/")
+    || ["/manifest.json", "/daylaborcrew-mark.svg"].includes(url.pathname);
+  // Cache only built bundles and explicit public shell files, never arbitrary
+  // same-origin uploads, user content, or dynamic HTML endpoints.
+  if (!staticAsset) return;
+
   event.respondWith(caches.match(request).then(cached => {
     const network = fetch(request).then(async response => {
       if (response.ok) {
