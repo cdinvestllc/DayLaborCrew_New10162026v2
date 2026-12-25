@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { useTheme } from "../contexts/ThemeContext";
+import { useLanguage } from "../contexts/LanguageContext";
 import { MapPin, Zap, Star, Users, Briefcase, Shield, Clock, ChevronRight, Sun, Moon, ArrowRight, CheckCircle, Smartphone } from "lucide-react";
 
 const HERO_BG = "https://images.unsplash.com/photo-1760009436767-d154e930e55c?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjV8MHwxfHNlYXJjaHwzfHxjb25zdHJ1Y3Rpb24lMjBzaXRlJTIwdGVhbSUyMHdvcmtpbmd8ZW58MHx8fHwxNzczMzk4OTM5fDA&ixlib=rb-4.1.0&q=85";
@@ -33,6 +34,7 @@ const STATS = [
 
 export default function LandingPage() {
   const { theme, toggleTheme, uiStyle } = useTheme();
+  const { lang, toggleLang, t } = useLanguage();
   const [activeTab, setActiveTab] = useState("workers");
   const [visible, setVisible] = useState(false);
 
@@ -53,11 +55,12 @@ export default function LandingPage() {
             </div>
           </div>
           <div className="flex items-center gap-3">
+            <button onClick={toggleLang} className="text-[#7EC8E3] px-2 py-2 text-xs font-bold" aria-label="Switch language" data-testid="landing-language-toggle">{lang.toUpperCase()}</button>
             <button onClick={toggleTheme} className="text-[#7EC8E3] p-2" data-testid="landing-theme-toggle">
               {theme === "dark" ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
             </button>
-            <Link to="/auth?mode=login" className="text-white hover:text-[#7EC8E3] font-semibold text-sm" data-testid="landing-login-btn">Log In</Link>
-            <Link to="/auth?mode=register" className="bg-[#0000FF] text-white px-4 py-2 rounded-lg font-bold text-sm hover:bg-blue-700 transition-colors" data-testid="landing-signup-btn">Sign Up Free</Link>
+            <Link to="/auth?mode=login" className="text-white hover:text-[#7EC8E3] font-semibold text-sm" data-testid="landing-login-btn">{t("Log In")}</Link>
+            <Link to="/auth?mode=register" className="bg-[#0000FF] text-white px-4 py-2 rounded-lg font-bold text-sm hover:bg-blue-700 transition-colors" data-testid="landing-signup-btn">{t("Sign Up Free")}</Link>
           </div>
         </div>
       </nav>
@@ -71,11 +74,11 @@ export default function LandingPage() {
           <div className={`max-w-3xl transition-all duration-700 ${visible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-8"}`}>
             <div className="inline-flex items-center gap-2 bg-[#0000FF]/20 border border-[#0000FF]/40 rounded-full px-4 py-1.5 mb-6">
               <div className="w-2 h-2 bg-[#7EC8E3] rounded-full animate-pulse" />
-              <span className="text-[#7EC8E3] text-sm font-medium">Live Jobs Available Now</span>
+              <span className="text-[#7EC8E3] text-sm font-medium">{t("Live Jobs Available Now")}</span>
             </div>
             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-white mb-6 leading-tight" style={{ fontFamily: "Manrope, sans-serif" }}>
-              Find Work Today.<br />
-              <span className="text-[#7EC8E3]">Find Workers Now.</span>
+              {t("Find Work Today.")}<br />
+              <span className="text-[#7EC8E3]">{t("Find Workers Now.")}</span>
             </h1>
             <p className="text-lg sm:text-xl text-slate-300 mb-10 max-w-xl leading-relaxed">
               The on-demand blue collar workforce marketplace. Contractors hire instantly. Crew members work when they want.
