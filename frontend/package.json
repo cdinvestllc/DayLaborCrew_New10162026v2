@@ -60,7 +60,8 @@
   "scripts": {
     "start": "vite --host 0.0.0.0",
     "build": "vite build",
-    "preview": "vite preview --host 0.0.0.0"
+    "preview": "vite preview --host 0.0.0.0",
+    "validate:ui-pwa": "node scripts/validate-ui-pwa.mjs"
   },
   "browserslist": {
     "production": [
