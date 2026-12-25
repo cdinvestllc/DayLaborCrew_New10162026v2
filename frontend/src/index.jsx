@@ -1,8 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import "@/index.css";
-import "leaflet/dist/leaflet.css";
-import "maplibre-gl/dist/maplibre-gl.css";
 import App from "@/App";
 
 // ─── PostHog / rrweb cross-origin iframe crash fix ───────────────────────────
