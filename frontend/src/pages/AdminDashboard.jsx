@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import { useTheme } from "../contexts/ThemeContext";
+import { useLanguage } from "../contexts/LanguageContext";
 import Navbar from "../components/Navbar";
 import { toast } from "sonner";
 import axios from "axios";
@@ -1862,6 +1863,7 @@ function VerifiedContractorsAdminSection() {
 export default function AdminDashboard() {
   const { user } = useAuth();
   const { uiStyle, setUiStyle } = useTheme();
+  const { t: translate } = useLanguage();
   const isSuperAdmin = user?.role === "super_admin";
   const [tab, setTab] = useState("Overview");
   const [analytics, setAnalytics] = useState(null);
@@ -1998,7 +2000,7 @@ export default function AdminDashboard() {
               className={`flex items-center gap-1.5 px-3 py-2 rounded-lg font-semibold text-sm transition-colors whitespace-nowrap ${tab === t.id ? "bg-[#050A30] text-white" : "text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"}`}
               data-testid={`admin-tab-${t.id.toLowerCase()}`}>
               <t.icon className="w-3.5 h-3.5" />
-              {t.label}
+              {translate(t.label)}
             </button>
           ))}
         </div>
@@ -2222,23 +2224,23 @@ export default function AdminDashboard() {
           <div className="card p-6 max-w-xl mb-5" data-testid="admin-ui-style-setting">
             <div className="flex items-start justify-between gap-4 flex-wrap">
               <div>
-                <h3 className="font-bold text-[#050A30] dark:text-white text-lg">Interface appearance</h3>
-                <p className="text-sm text-slate-500 mt-1">Switch the visual design for this browser. This does not change account data or application behavior.</p>
+                <h3 className="font-bold text-[#050A30] dark:text-white text-lg">{translate("Interface appearance")}</h3>
+                <p className="text-sm text-slate-500 mt-1">{translate("Switch the visual design for this browser. This does not change account data or application behavior.")}</p>
               </div>
               <div className="inline-flex rounded-full border border-slate-200 dark:border-slate-600 p-1 gap-1">
                 <button type="button" onClick={() => setUiStyle("classic")}
                   aria-pressed={uiStyle === "classic"} data-testid="ui-style-classic"
                   className={`px-4 py-2 rounded-full text-sm font-semibold ${uiStyle === "classic" ? "bg-[#0B1D36] text-white" : "text-slate-500"}`}>
-                  Classic UI
+                  {translate("Classic UI")}
                 </button>
                 <button type="button" onClick={() => setUiStyle("modern")}
                   aria-pressed={uiStyle === "modern"} data-testid="ui-style-modern"
                   className={`px-4 py-2 rounded-full text-sm font-semibold ${uiStyle === "modern" ? "bg-[#E9FF00] text-[#0B1D36]" : "text-slate-500"}`}>
-                  New UI
+                  {translate("New UI")}
                 </button>
               </div>
             </div>
-            <p className="text-xs text-slate-400 mt-3">Current selection: {uiStyle === "modern" ? "DayLaborCrew brand design" : "Original interface"}. Saved locally and reversible at any time.</p>
+            <p className="text-xs text-slate-400 mt-3">{translate("DayLaborCrew brand design") /* current skin label */}: {uiStyle === "modern" ? translate("DayLaborCrew brand design") : translate("Original interface")}. {translate("Saved locally and reversible at any time.")}</p>
           </div>
         )}
 
