@@ -490,7 +490,10 @@ async def stripe_webhook(request: Request):
             # Guest-job and contact-unlock transactions have their own atomic status handlers.
             if tx and (tx.get("plan") in PLANS or tx.get("plan") in ("boost", "verified_contractor")):
                 await fulfill_stripe_transaction(event.session_id)
-    except Exception as e:
+    except ValueError:
+        logger.warning("Stripe webhook rejected because its signature or payload is invalid")
+        raise HTTPException(status_code=400, detail="Invalid Stripe webhook signature or payload")
+    except Exception:
         logger.exception("Stripe webhook processing failed")
         raise HTTPException(status_code=500, detail="Webhook processing failed; Stripe should retry")
     return {"status": "ok"}
