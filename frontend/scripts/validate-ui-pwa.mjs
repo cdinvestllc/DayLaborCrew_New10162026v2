@@ -30,6 +30,8 @@ check("Public landing route exists", /path="\/"[\s\S]*LandingPage/.test(app));
 check("Crew route is role-protected", /path="\/crew\/dashboard"[\s\S]*roles=\{\["crew"\]\}/.test(app));
 check("Contractor route is role-protected", /path="\/contractor\/dashboard"[\s\S]*roles=\{\["contractor"\]\}/.test(app));
 check("Admin route is role-protected", /path="\/admin\/dashboard"[\s\S]*roles=\{\["admin", "super_admin"\]\}/.test(app));
+check("Page routes are lazy-loaded behind a shared loading boundary", app.includes('React.lazy(() => import("./pages/LandingPage"))') && app.includes('React.lazy(() => import("./pages/AdminDashboard"))') && app.includes('<React.Suspense fallback={<RouteLoadingFallback />}>'));
+check("Map styles load with their components instead of the global entry", !read("src/index.jsx").includes("maplibre-gl/dist/maplibre-gl.css") && !read("src/index.jsx").includes("leaflet/dist/leaflet.css") && mapComponent.includes('import "maplibre-gl/dist/maplibre-gl.css"') && read("src/components/JobMap.jsx").includes('import "leaflet/dist/leaflet.css"'));
 check("Crew dashboard uses shared navigation, translations, and map component", /<Navbar/.test(crew) && /useLanguage/.test(crew) && /MapComponent/.test(crew));
 check("Contractor dashboard uses shared navigation and map component", /<Navbar/.test(contractor) && /MapComponent/.test(contractor));
 check("Map component uses MapLibre with OpenStreetMap attribution", /maplibre-gl/.test(mapComponent) && /tile\.openstreetmap\.org/.test(mapComponent) && /openstreetmap\.org\/copyright/.test(mapComponent));
