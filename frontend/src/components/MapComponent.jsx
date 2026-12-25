@@ -1,6 +1,4 @@
 import React, { useEffect, useRef, useState, useCallback } from "react";
-import maplibregl from "maplibre-gl";
-import "maplibre-gl/dist/maplibre-gl.css";
 import { Navigation } from "lucide-react";
 import { resolveImageUrl, toLngLat, initials } from "../lib/media";
 
@@ -133,37 +131,79 @@ export default function MapComponent({
     }
   }, [userLocation]);
 
-  // Init map
+  // Load MapLibre only when the map approaches the viewport.
   useEffect(() => {
-    if (!mapContainer.current || mapRef.current) return;
-    const map = new maplibregl.Map({
-      container: mapContainer.current,
-      style: OSM_STYLE,
-      center: toLngLat(userLocation) || US_CENTER,
-      zoom: toLngLat(userLocation) ? 11 : 4,
-      maxBounds: [[-180, -85], [180, 85]],
-      attributionControl: true,
-    });
+    const container = mapContainer.current;
+    if (!container || mapRef.current) return;
 
-    // Navigation controls (zoom in/out + compass)
-    map.addControl(new maplibregl.NavigationControl({ showCompass: true, showZoom: true }), "top-right");
+    let disposed = false;
+    let observer = null;
 
-    // Geolocate control
-    map.addControl(new maplibregl.GeolocateControl({
-      positionOptions: { enableHighAccuracy: true },
-      trackUserLocation: false,
-      showAccuracyCircle: false,
-    }), "top-right");
+    const initializeMap = async () => {
+      try {
+        const [maplibreModule] = await Promise.all([
+          import("maplibre-gl"),
+          import("maplibre-gl/dist/maplibre-gl.css"),
+        ]);
+        if (disposed || !mapContainer.current || mapRef.current) return;
 
-    map.on("load", () => { setMapReady(true); map.resize(); });
-    map.on("error", (e) => {
-      // suppress tile errors (OSM throttle)
-      if (e?.error?.status === 429) return;
-    });
+        const maplibregl = maplibreModule.default;
+        const map = new maplibregl.Map({
+          container: mapContainer.current,
+          style: OSM_STYLE,
+          center: toLngLat(userLocation) || US_CENTER,
+          zoom: toLngLat(userLocation) ? 11 : 4,
+          maxBounds: [[-180, -85], [180, 85]],
+          attributionControl: true,
+        });
 
-    mapRef.current = map;
+        mapRef.current = map;
+
+        // Navigation controls (zoom in/out + compass)
+        map.addControl(new maplibregl.NavigationControl({ showCompass: true, showZoom: true }), "top-right");
+
+        // Geolocate control
+        map.addControl(new maplibregl.GeolocateControl({
+          positionOptions: { enableHighAccuracy: true },
+          trackUserLocation: false,
+          showAccuracyCircle: false,
+        }), "top-right");
+
+        map.on("load", () => {
+          if (disposed) return;
+          setMapReady(true);
+          map.resize();
+        });
+        map.on("error", (e) => {
+          // suppress tile errors (OSM throttle)
+          if (e?.error?.status === 429) return;
+        });
+      } catch (error) {
+        if (!disposed) console.error("Map failed to load", error);
+      }
+    };
+
+    if (typeof IntersectionObserver === "undefined") {
+      initializeMap();
+    } else {
+      observer = new IntersectionObserver((entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer?.disconnect();
+          observer = null;
+          initializeMap();
+        }
+      }, { rootMargin: "160px 0px", threshold: 0.01 });
+      observer.observe(container);
+    }
+
     return () => {
-      if (mapRef.current) { mapRef.current.remove(); mapRef.current = null; setMapReady(false); }
+      disposed = true;
+      observer?.disconnect();
+      if (mapRef.current) {
+        mapRef.current.remove();
+        mapRef.current = null;
+      }
+      setMapReady(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
