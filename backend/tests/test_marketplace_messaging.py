@@ -264,3 +264,45 @@ def test_paid_job_connection_requires_both_wallet_payments_for_same_job(monkeypa
     assert not asyncio.run(profile_view.has_paid_job_connection(client, worker, "job-2"))
     applications.docs[0]["status"] = "refunded"
     assert not asyncio.run(profile_view.has_paid_job_connection(client, worker, "job-1"))
+
+
+def test_message_alert_preference_does_not_disable_inbox_conversation(monkeypatch):
+    from routes import conversation_routes as routes
+
+    users = FakeCollection([{
+        "id": "worker-1", "name": "Worker One", "role": "crew", "is_active": True,
+        "preferences": {"notify": {"marketplaceMessages": False}},
+    }])
+    conversations = FakeCollection()
+    notifications = FakeCollection()
+    jobs = FakeCollection([{"id": "job-1", "contractor_id": "client-1", "wallet_post_paid": True}])
+    fake_db = types.SimpleNamespace(
+        users=users, jobs=jobs, marketplace_conversations=conversations, notifications=notifications,
+    )
+    monkeypatch.setattr(routes, "db", fake_db)
+
+    async def paid_unlock(viewer, target, job_id):
+        return True
+
+    monkeypatch.setattr(routes, "has_paid_job_connection", paid_unlock)
+    payload = routes.ConversationStart(
+        recipient_id="worker-1", subject="Short shift opportunity",
+        body="Are you available for a short landscaping shift?", job_id="job-1",
+    )
+    result = asyncio.run(routes.start_conversation(
+        payload, {"id": "client-1", "name": "Client One", "role": "contractor"},
+    ))
+
+    assert result["message"] == "Message sent"
+    assert len(conversations.docs) == 1
+    assert notifications.docs == []
+
+
+def test_message_alerts_default_to_enabled_for_existing_users():
+    from routes.conversation_routes import _marketplace_message_notifications_enabled
+
+    users = FakeCollection([{"id": "worker-1", "role": "crew"}])
+    monkeypatch = types.SimpleNamespace()
+    from routes import conversation_routes as routes
+    routes.db = types.SimpleNamespace(users=users)
+    assert asyncio.run(_marketplace_message_notifications_enabled("worker-1")) is True
