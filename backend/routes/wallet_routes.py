@@ -11,6 +11,22 @@ from utils.wallet import wallet_balance, debit_wallet, refund_wallet_debit
 router = APIRouter()
 
 
+async def _notify_client_of_application(job: dict, worker: dict):
+    now = datetime.now(timezone.utc).isoformat()
+    await db.notifications.update_one(
+        {"user_id": job["contractor_id"], "type": "job_application",
+         "job_id": job["id"], "applicant_id": worker["id"]},
+        {"$setOnInsert": {
+            "id": str(uuid.uuid4()), "user_id": job["contractor_id"],
+            "type": "job_application", "title": "New paid job application",
+            "message": f"A worker applied to {job.get('title') or 'your job'}.",
+            "job_id": job["id"], "applicant_id": worker["id"],
+            "read": False, "created_at": now,
+        }},
+        upsert=True,
+    )
+
+
 @router.get("/balance")
 async def get_wallet_balance(user: dict = Depends(get_current_user)):
     return {"balance_cents": await wallet_balance(user["id"]), "currency": "USD"}
@@ -37,6 +53,7 @@ async def apply_to_job(
     now = datetime.now(timezone.utc).isoformat()
     if existing:
         if existing.get("status") == "submitted":
+            await _notify_client_of_application(job, user)
             return {"application_id": existing["id"], "status": "submitted", "already_applied": True}
         if existing.get("status") == "payment_pending" and existing.get("idempotency_key") != idempotency_key:
             raise HTTPException(status_code=409, detail="An application payment is already processing")
@@ -88,6 +105,7 @@ async def apply_to_job(
             "paid_at": now, "updated_at": now,
         }},
     )
+    await _notify_client_of_application(job, user)
     return {
         "application_id": app["id"], "status": "submitted", "fee_cents": 250,
         "job_id": job_id, "message": "Application submitted",
