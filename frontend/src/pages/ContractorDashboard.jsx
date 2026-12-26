@@ -76,7 +76,7 @@ export default function ContractorDashboard() {
   const [verifiedLoading, setVerifiedLoading] = useState(false);
   const [pollingVerified, setPollingVerified] = useState(false);
   const [jobForm, setJobForm] = useState({
-    title: "", description: "", trade: "", crew_needed: 1,
+    title: "", description: "", task_type: "short_shift", trade: "", crew_needed: 1,
     start_time: "", end_time: "", pay_rate: "", address: "", is_emergency: false, lat: null, lng: null, city: "", state: "", images: []
   });
 
@@ -175,7 +175,7 @@ export default function ContractorDashboard() {
       });
       toast.success("Job posted! Workers will be notified instantly.");
       setShowJobForm(false);
-      setJobForm({ title: "", description: "", trade: "", crew_needed: 1, start_time: "", end_time: "", pay_rate: "", address: "", is_emergency: false, lat: null, lng: null, city: "", state: "", images: [] });
+      setJobForm({ title: "", description: "", task_type: "short_shift", trade: "", crew_needed: 1, start_time: "", end_time: "", pay_rate: "", address: "", is_emergency: false, lat: null, lng: null, city: "", state: "", images: [] });
       fetchJobs();
     } catch (e) {
       toast.error(e?.response?.data?.detail || "Failed to post job");
@@ -490,6 +490,28 @@ export default function ContractorDashboard() {
                   <AlertTriangle className="w-4 h-4" /> Emergency
                 </button>
               </div>
+
+              <section className="space-y-2" aria-labelledby="job-type-heading" data-testid="job-type-selector">
+                <div>
+                  <h3 id="job-type-heading" className="text-sm font-bold text-[#050A30] dark:text-white">{t("What kind of help do you need?")}</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">{t("Choose the option that best describes the help. You can add details below.")}</p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {[
+                    { value: "one_time_task", title: "One-time task", detail: "One specific task, like a garage cleanout, moving furniture, or yard cleanup." },
+                    { value: "short_shift", title: "Short shift", detail: "A few hours or a day of help, such as event setup, loading, or cleanup." },
+                    { value: "temporary_crew_assistance", title: "Temporary crew assistance", detail: "Extra hands for a work crew, such as carrying materials or holding a ladder." },
+                  ].map(option => (
+                    <button key={option.value} type="button" onClick={() => updateForm("task_type", option.value)}
+                      aria-pressed={jobForm.task_type === option.value}
+                      className={`text-left rounded-xl border-2 p-3 transition-colors ${jobForm.task_type === option.value ? "border-[#0000FF] bg-blue-50 dark:bg-blue-950/40" : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"}`}
+                      data-testid={`job-type-${option.value}`}>
+                      <span className="block text-sm font-bold text-[#050A30] dark:text-white">{t(option.title)}</span>
+                      <span className="block text-xs leading-relaxed text-slate-600 dark:text-slate-300 mt-1">{t(option.detail)}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
 
               <div>
                 <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">{t("Job Title *" )}</label>
