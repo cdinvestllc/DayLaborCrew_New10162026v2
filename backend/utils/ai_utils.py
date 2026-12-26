@@ -111,17 +111,27 @@ async def ai_match_crew_for_job(job: dict, crew_candidates: list) -> list:
 
         by_id = {c["id"]: c for c in pool}
         system_prompt = (
-            "You score worker fit for a blue collar job. Consider trade, skills, distance, rating, "
-            "work history and transportation. Return ONLY a JSON array: "
+            "You score worker fit for a blue collar job. Consider Service Catalog IDs, trade, skills, "
+            "certifications, transportation, distance, rating, verified status and work history. "
+            "All supplied workers have already passed availability and distance eligibility filters. "
+            "Return ONLY a JSON array: "
             '[{"crew_id":"id","score":0.0-1.0,"reason":"max 12 words"}]. Use only the given crew_id values.'
         )
         payload = {
-            "job": {"title": job.get("title"), "trade": job.get("trade"), "description": (job.get("description") or "")[:300],
-                    "crew_needed": job.get("crew_needed", 1)},
+            "job": {"title": job.get("title"), "trade": job.get("trade"), "service_id": job.get("service_id"),
+                    "description": (job.get("description") or "")[:300], "crew_needed": job.get("crew_needed", 1)},
             "workers": [{"crew_id": m["crew_id"], "trade": by_id[m["crew_id"]].get("trade", ""),
-                         "skills": (by_id[m["crew_id"]].get("skills") or [])[:8], "rating": by_id[m["crew_id"]].get("rating", 0),
+                         "service_ids": (by_id[m["crew_id"]].get("service_ids") or [])[:50],
+                         "skills": (by_id[m["crew_id"]].get("skills") or [])[:12],
+                         "certifications": [
+                             (item.get("name") if isinstance(item, dict) else str(item))[:120]
+                             for item in (by_id[m["crew_id"]].get("certifications") or [])[:12]
+                         ],
+                         "rating": by_id[m["crew_id"]].get("rating", 0),
                          "jobs_completed": by_id[m["crew_id"]].get("jobs_completed", 0),
-                         "transportation": by_id[m["crew_id"]].get("transportation"), "distance_miles": m["distance_miles"]}
+                         "transportation": by_id[m["crew_id"]].get("transportation"),
+                         "is_verified_worker": bool(by_id[m["crew_id"]].get("is_verified_worker")),
+                         "distance_miles": m["distance_miles"]}
                         for m in top],
         }
         ai = _parse_json(await complete_chat(system_prompt, json.dumps(payload)))
