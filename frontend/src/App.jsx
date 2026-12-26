@@ -59,6 +59,16 @@ function AppRoutes() {
   const { user } = useAuth();
   const location = useLocation();
 
+  React.useEffect(() => {
+    const audience = user?.role === "crew" ? "pro" : user?.role === "contractor" ? "client" : null;
+    const manifest = document.querySelector('link[rel="manifest"]');
+    if (manifest) manifest.href = audience ? "/manifest-" + audience + ".json" : "/manifest.json";
+    const title = audience === "pro" ? "DayLaborCrew Daily Laborers" : "DayLaborCrew";
+    document.title = title;
+    const appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+    if (appleTitle) appleTitle.content = title;
+  }, [user?.role]);
+
   // CRITICAL: Detect session_id synchronously during render (prevents race conditions)
   // REMINDER: DO NOT HARDCODE THE URL, OR ADD ANY FALLBACKS OR REDIRECT URLS, THIS BREAKS THE AUTH
   if (location.hash?.includes("session_id=")) {
