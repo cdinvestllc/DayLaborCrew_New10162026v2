@@ -122,7 +122,7 @@ export default function NotificationBell() {
       navigate("/profile?tab=messages");
     } else if (n.type === "marketplace_message" && n.thread_id) {
       setOpen(false);
-      navigate("/messages");
+      navigate("/messages?thread=" + encodeURIComponent(n.thread_id));
     }
   };
 
