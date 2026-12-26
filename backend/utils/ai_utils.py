@@ -127,32 +127,54 @@ async def ai_match_crew_for_job(job: dict, crew_candidates: list) -> list:
 
 
 async def generate_smart_job_matches(jobs: list, crew_member: dict) -> list:
-    """Sort jobs for a crew member by deterministic fit; AI may reorder only known job IDs."""
+    """Sort jobs by deterministic fit; AI may reorder only known job IDs when available."""
     if not jobs:
         return jobs
-    for j in jobs:
-        s, reason, dist = score_match(j, crew_member)
-        j["match_score"] = s
-        j["match_reason"] = reason
-        j["distance_miles"] = round(dist, 1) if dist is not None else None
-    ranked = sorted(jobs, key=lambda j: (-j["match_score"], j["id"]))
+    for job in jobs:
+        score, reason, distance = score_match(job, crew_member)
+        job["match_score"] = score
+        job["match_reason"] = reason
+        job["distance_miles"] = round(distance, 1) if distance is not None else None
+
+    ranked = sorted(jobs, key=lambda job: (-job["match_score"], job["id"]))
     if EMERGENT_LLM_KEY:
         try:
             from emergentintegrations.llm.chat import LlmChat, UserMessage
+
             chat = LlmChat(
-                api_key=EMERGENT_LLM_KEY, session_id=str(uuid.uuid4()),
+                api_key=EMERGENT_LLM_KEY,
+                session_id=str(uuid.uuid4()),
                 system_message="Order jobs best to worst for this worker. Return ONLY a JSON array of the given job ids.",
             ).with_model(*MODEL)
-            summary = [{"id": j["id"], "title": j["title"], "trade": j.get("trade"), "pay": j.get("pay_rate"),
-                        "distance_miles": j["distance_miles"]} for j in ranked[:15]]
-            worker = {"trade": crew_member.get("trade", ""), "skills": (crew_member.get("skills") or [])[:8],
-                      "transportation": crew_member.get("transportation")}
-            ordered = _parse_json(await chat.send_message(UserMessage(text=json.dumps({"worker": worker, "jobs": summary}))))
-            known = {j["id"] for j in ranked[:15]}
-            order = [i for i in dict.fromkeys(ordered if isinstance(ordered, list) else []) if i in known]
-            pos = {jid: n for n, jid in enumerate(order)}
-            head = sorted(ranked[:15], key=lambda j: pos.get(j["id"], len(pos) + ranked.index(j)))
+            summary = [
+                {
+                    "id": job["id"],
+                    "title": job["title"],
+                    "trade": job.get("trade"),
+                    "pay": job.get("pay_rate"),
+                    "distance_miles": job["distance_miles"],
+                }
+                for job in ranked[:15]
+            ]
+            worker = {
+                "trade": crew_member.get("trade", ""),
+                "skills": (crew_member.get("skills") or [])[:8],
+                "transportation": crew_member.get("transportation"),
+            }
+            ordered = _parse_json(
+                await chat.send_message(UserMessage(text=json.dumps({"worker": worker, "jobs": summary})))
+            )
+            known = {job["id"] for job in ranked[:15]}
+            order = [job_id for job_id in dict.fromkeys(ordered if isinstance(ordered, list) else []) if job_id in known]
+            positions = {job_id: index for index, job_id in enumerate(order)}
+            head = sorted(
+                ranked[:15],
+                key=lambda job: positions.get(job["id"], len(positions) + ranked.index(job)),
+            )
             return head + ranked[15:]
-    except Exception as e:
-        logger.warning(f"Smart job ordering unavailable, using rule-based order: {type(e).__name__}")
-        return ranked
+        except Exception as exc:
+            logger.warning(
+                "Smart job ordering unavailable, using rule-based order: %s",
+                type(exc).__name__,
+            )
+    return ranked
