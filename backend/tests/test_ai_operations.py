@@ -110,3 +110,29 @@ def test_support_case_user_view_never_returns_staff_only_fields():
     assert "user_id" not in result
     assert "internal_notes" not in result
     assert "idempotency_key" not in result
+
+
+def test_staff_audit_action_rejects_non_staff_actor():
+    from fastapi import HTTPException
+    from utils.ai_operations import record_operation
+
+    class AuditCollection:
+        async def insert_one(self, event):
+            self.event = event
+
+    fake_db = types.SimpleNamespace(ai_operations_audit=AuditCollection())
+    try:
+        asyncio.run(record_operation(
+            fake_db, {"id": "user-1", "role": "crew"},
+            "support.case.admin_update", "updated", "support_case", "case-1",
+        ))
+    except HTTPException as exc:
+        assert exc.status_code == 403
+    else:
+        raise AssertionError("Non-staff users must not write staff-action audit events")
+
+    event = asyncio.run(record_operation(
+        fake_db, {"id": "admin-1", "role": "admin"},
+        "support.case.admin_update", "updated", "support_case", "case-1",
+    ))
+    assert event["autonomy_level"] == "human_staff_action"
