@@ -185,3 +185,72 @@ def test_stripe_sdk_is_loaded_lazily_and_fails_closed_when_missing(monkeypatch):
         payment_routes._load_stripe_checkout_sdk()
     assert exc.value.status_code == 503
     assert exc.value.detail == "Stripe checkout is unavailable in this environment"
+
+
+def test_service_catalog_and_profile_attributes_improve_worker_match_score():
+    near = {"lat": 33.750, "lng": -84.390}
+    job = {
+        "id": "job-landscape",
+        "title": "Lawn cleanup",
+        "trade": "Landscaping",
+        "service_id": "service-landscaping",
+        "description": "Mow lawn, trim hedges, and remove yard debris.",
+        "matching_radius_miles": 20,
+        "location": near,
+    }
+    qualified = {
+        "id": "pro-qualified",
+        "role": "crew",
+        "is_active": True,
+        "availability": True,
+        "service_ids": ["service-landscaping"],
+        "trade": "Landscaping",
+        "skills": ["Lawn mowing", "Hedge trimming", "Yard cleanup"],
+        "rating": 4.9,
+        "jobs_completed": 18,
+        "transportation": "Truck",
+        "certifications": [{"name": "Landscape Safety"}],
+        "is_verified_worker": True,
+        "location": near,
+    }
+    less_relevant = {
+        "id": "pro-general",
+        "role": "crew",
+        "is_active": True,
+        "availability": True,
+        "service_ids": ["service-moving"],
+        "trade": "General Labor",
+        "skills": ["Moving", "Packing"],
+        "rating": 4.0,
+        "jobs_completed": 2,
+        "location": near,
+    }
+
+    preferred_score, preferred_reason, preferred_distance = ai_utils.score_match(job, qualified)
+    other_score, _, _ = ai_utils.score_match(job, less_relevant)
+
+    assert preferred_score > other_score
+    assert "Service Catalog match" in preferred_reason
+    assert "relevant skills" in preferred_reason
+    assert preferred_distance == 0
+
+
+def test_eligible_crew_honors_availability_and_configured_radius():
+    job = {
+        "id": "job-nearby",
+        "location": {"lat": 33.750, "lng": -84.390},
+        "matching_radius_miles": 5,
+        "crew_accepted": [],
+    }
+    candidates = [
+        {"id": "near-available", "availability": True, "is_active": True,
+         "location": {"lat": 33.755, "lng": -84.395}},
+        {"id": "far-available", "availability": True, "is_active": True,
+         "location": {"lat": 34.050, "lng": -84.390}},
+        {"id": "near-unavailable", "availability": False, "is_active": True,
+         "location": {"lat": 33.751, "lng": -84.391}},
+    ]
+
+    eligible = ai_utils.eligible_crew(job, candidates)
+
+    assert [item["id"] for item in eligible] == ["near-available"]
