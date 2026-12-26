@@ -66,6 +66,44 @@ class ConversationReply(BaseModel):
     body: str = Field(..., min_length=1, max_length=4000)
 
 
+@router.get("/eligible-jobs/{recipient_id}")
+async def eligible_jobs(recipient_id: str, current_user: dict = Depends(get_current_user)):
+    role = _require_marketplace_role(current_user)
+    target = await db.users.find_one(
+        {"id": recipient_id, "is_active": True, "role": "crew" if role == "contractor" else "contractor"},
+        {"_id": 0, "id": 1},
+    )
+    if not target:
+        raise HTTPException(status_code=404, detail="Profile not found")
+    results = []
+    if role == "contractor":
+        jobs = await db.jobs.find(
+            {"contractor_id": current_user["id"], "wallet_post_paid": True},
+            {"_id": 0, "id": 1, "title": 1},
+        ).to_list(200)
+        for job in jobs:
+            application = await db.job_applications.find_one({
+                "job_id": job["id"], "contractor_id": current_user["id"],
+                "crew_id": recipient_id, "status": "submitted",
+                "payment_ledger_id": {"$exists": True},
+            }, {"_id": 1})
+            if application:
+                results.append({"id": job["id"], "title": job.get("title", "Job")})
+    else:
+        applications = await db.job_applications.find({
+            "crew_id": current_user["id"], "contractor_id": recipient_id,
+            "status": "submitted", "payment_ledger_id": {"$exists": True},
+        }, {"_id": 0, "job_id": 1}).to_list(200)
+        for application in applications:
+            job = await db.jobs.find_one({
+                "id": application["job_id"], "contractor_id": recipient_id,
+                "wallet_post_paid": True,
+            }, {"_id": 0, "id": 1, "title": 1})
+            if job:
+                results.append({"id": job["id"], "title": job.get("title", "Job")})
+    return results
+
+
 @router.post("/conversations")
 async def start_conversation(data: ConversationStart, current_user: dict = Depends(get_current_user)):
     sender_role = _require_marketplace_role(current_user)
