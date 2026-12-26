@@ -120,7 +120,8 @@ export default function AuthPage() {
       if (mode === "login") {
         const user = await login(form.email, form.password);
         toast.success(`Welcome back, ${user.name}!`);
-        if (user.role === "crew") navigate("/crew/dashboard");
+        if (user.service_selection_required) navigate("/profile?complete=services");
+        else if (user.role === "crew") navigate("/crew/dashboard");
         else if (user.role === "contractor") navigate("/contractor/dashboard");
         else navigate("/admin/dashboard");
       } else {
