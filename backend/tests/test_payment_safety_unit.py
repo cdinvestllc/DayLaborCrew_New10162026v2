@@ -646,3 +646,52 @@ def test_stripe_webhook_rejects_missing_signature_header(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         run(payments.stripe_webhook(FakeWebhookRequest(signature="")))
     assert exc.value.status_code == 400
+
+
+# Wallet gate tests are configuration-only and never contact payment providers.
+from routes import wallet_routes as wallet
+
+
+class _WalletSettings:
+    def __init__(self, document=None):
+        self.document = copy.deepcopy(document or {})
+
+    async def find_one(self, query=None, projection=None):
+        return copy.deepcopy(self.document) if self.document else None
+
+
+def test_wallet_funding_remains_locked_until_all_three_provider_gates_pass(monkeypatch):
+    wallet.db.settings = _WalletSettings({
+        "wallet_provider_controls": {
+            "stripe": {"enabled": True},
+            "paypal": {"enabled": True},
+            "square": {"enabled": True},
+        }
+    })
+    for provider in wallet.PROVIDERS:
+        monkeypatch.setenv(f"WALLET_{provider.upper()}_WRITTEN_APPROVAL", "true")
+        monkeypatch.setenv(f"WALLET_{provider.upper()}_SANDBOX_VERIFIED", "true")
+        monkeypatch.setenv(f"WALLET_{provider.upper()}_WEBHOOK_VERIFIED", "true")
+        monkeypatch.setenv(f"WALLET_{provider.upper()}_LIVE_APPROVED", "true")
+    monkeypatch.setenv("STRIPE_API_KEY", "sk_test_placeholder")
+    monkeypatch.setenv("PAYPAL_CLIENT_ID", "paypal-placeholder")
+    monkeypatch.setenv("SQUARE_ACCESS_TOKEN", "square-placeholder")
+    monkeypatch.setenv("WALLET_SQUARE_LIVE_APPROVED", "false")
+
+    state = run(wallet.provider_state())
+    assert state["all_provider_gates_passed"] is False
+    assert state["wallet_funding_enabled"] is False
+    assert all(not item["available_for_wallet_topups"] for item in state["providers"].values())
+
+
+def test_wallet_provider_controls_do_not_enable_without_each_provider_gate(monkeypatch):
+    wallet.db.settings = _WalletSettings({
+        "wallet_provider_controls": {"stripe": {"enabled": True}}
+    })
+    for provider in wallet.PROVIDERS:
+        for gate in ("WRITTEN_APPROVAL", "SANDBOX_VERIFIED", "WEBHOOK_VERIFIED", "LIVE_APPROVED"):
+            monkeypatch.setenv(f"WALLET_{provider.upper()}_{gate}", "true")
+    monkeypatch.setenv("WALLET_SQUARE_WEBHOOK_VERIFIED", "false")
+    state = run(wallet.provider_state())
+    assert state["wallet_funding_enabled"] is False
+    assert state["providers"]["stripe"]["enabled"] is True
