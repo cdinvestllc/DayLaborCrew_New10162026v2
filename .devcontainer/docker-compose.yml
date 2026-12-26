@@ -30,7 +30,10 @@ services:
 
   mongo:
     image: mongo:7.0
-    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    # Invoke mongod directly so the replica-set flags cannot be lost or
+    # interpreted as application arguments by the image entrypoint wrapper.
+    entrypoint: ["mongod"]
+    command: ["--replSet=rs0", "--bind_ip_all"]
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand({ ping: 1 }).ok"]
       interval: 5s
