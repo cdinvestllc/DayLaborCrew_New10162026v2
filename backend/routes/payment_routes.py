@@ -359,8 +359,8 @@ async def verify_stripe_session(session_id: str, tx: dict) -> dict:
         if plan == "boost":
             if metadata.get("type") != "boost" or metadata.get("job_id") != tx.get("job_id"):
                 raise HTTPException(status_code=409, detail="Stripe boost metadata does not match transaction")
-        elif plan == "verified_contractor":
-            if metadata.get("type") != "verified_contractor":
+        elif plan in ("verified_contractor", "verified_worker"):
+            if metadata.get("type") != plan:
                 raise HTTPException(status_code=409, detail="Stripe verification metadata does not match transaction")
         elif plan == "contact_unlock":
             if metadata.get("type") != "contact_unlock" or metadata.get("target_id") != tx.get("target_id"):
