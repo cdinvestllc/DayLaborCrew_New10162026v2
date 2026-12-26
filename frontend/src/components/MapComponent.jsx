@@ -120,6 +120,7 @@ function LeafletFallbackMap({
   onCrewOffer,
   fallbackReason,
   onMarkerStats,
+  markerStats = { jobs: 0, crew: 0, unlocatedJobs: 0 },
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
@@ -329,9 +330,10 @@ function LeafletFallbackMap({
       )}
       {ready && (
         <>
-          <div className="absolute left-3 top-3 z-[500] max-w-[82%] rounded-md bg-white/95 px-2 py-1 text-[11px] text-slate-700 shadow dark:bg-slate-900/95 dark:text-slate-200" data-testid="map-status" aria-live="polite">
+          <div className="absolute left-3 top-3 z-[500] max-w-[86%] rounded-md bg-white/95 px-2 py-1 text-[11px] leading-relaxed text-slate-700 shadow dark:bg-slate-900/95 dark:text-slate-200" data-testid="map-status" aria-live="polite">
             {basemapError ? `Street tiles unavailable: ${basemapError}` : basemapReady ? "Street map loaded" : "Loading street tiles"}
-            {" · "}{onMarkerStats ? "Map pins are being counted" : ""}
+            {" · "}{markerStats.jobs} job pins · {markerStats.crew} crew pins
+            {markerStats.unlocatedJobs > 0 ? ` · ${markerStats.unlocatedJobs} jobs missing coordinates` : ""}
           </div>
           <button
             onClick={centerOnUser}
@@ -607,6 +609,7 @@ export default function MapComponent({
           onCrewOffer={onCrewOffer}
           fallbackReason={mapError}
           onMarkerStats={reportMarkerStats}
+          markerStats={markerStats}
         />
       ) : (
         <>
