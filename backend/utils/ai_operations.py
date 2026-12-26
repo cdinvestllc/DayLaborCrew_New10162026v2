@@ -32,6 +32,12 @@ ACTION_POLICIES = {
         "scope": "self",
         "requires_user_confirmation": True,
     },
+    "support.case.admin_update": {
+        "roles": {"admin", "super_admin"},
+        "autonomy_level": "human_staff_action",
+        "scope": "any",
+        "requires_user_confirmation": True,
+    },
 }
 
 
