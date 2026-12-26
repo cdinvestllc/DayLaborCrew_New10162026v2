@@ -139,3 +139,36 @@ def test_contractor_profile_fields_are_optional_and_bounded():
         pass
     else:
         raise AssertionError("Business profile years must be bounded")
+
+def test_worker_cannot_write_client_only_business_profile_fields(monkeypatch):
+    from fastapi import HTTPException
+    from routes import user_routes
+
+    class NoWriteUsers:
+        async def update_one(self, *args, **kwargs):
+            raise AssertionError("Worker must be rejected before profile persistence")
+
+    monkeypatch.setattr(user_routes, "db", types.SimpleNamespace(users=NoWriteUsers()))
+    payload = user_routes.ProfileUpdate(website="https://example.com")
+    try:
+        asyncio.run(user_routes.update_profile(payload, {"id": "worker-1", "role": "crew"}))
+    except HTTPException as exc:
+        assert exc.status_code == 403
+    else:
+        raise AssertionError("Pro accounts must not edit client-only business profile fields")
+
+
+def test_same_app_public_profiles_are_hidden_from_other_members(monkeypatch):
+    from fastapi import HTTPException
+    from routes import user_routes
+
+    users = FakeCollection([{"id": "worker-2", "role": "crew", "is_active": True}])
+    monkeypatch.setattr(user_routes, "db", types.SimpleNamespace(users=users))
+    try:
+        asyncio.run(user_routes.get_public_profile(
+            "worker-2", {"id": "worker-1", "role": "crew"},
+        ))
+    except HTTPException as exc:
+        assert exc.status_code == 404
+    else:
+        raise AssertionError("A Pro account must not browse another Pro account through client profile views")
