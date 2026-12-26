@@ -774,6 +774,8 @@ async def create_verified_contractor_session(request: Request, current_user: dic
         raise HTTPException(status_code=403, detail="Only contractor and worker accounts can apply for a verified badge")
     is_worker = role == "crew"
     plan = "verified_worker" if is_worker else "verified_contractor"
+    if current_user.get("verification_application_status") == "pending_review":
+        raise HTTPException(status_code=409, detail="Your paid verification application is already under review")
     expiry_field = "verified_worker_expires_at" if is_worker else "verified_expires_at"
     active_field = "is_verified_worker" if is_worker else "is_verified_contractor"
     expires = _parse_dt(current_user.get(expiry_field))
@@ -814,7 +816,8 @@ async def verified_contractor_status(session_id: str, request: Request, current_
     # Idempotency check
     tx = await get_owned_tx(session_id, current_user)
     if tx and tx.get("payment_status") == "paid":
-        return {"status": "complete", "payment_status": "paid", "already_processed": True}
+        target = await db.users.find_one({"id": current_user["id"]}, {"_id": 0, "verification_application_status": 1})
+        return {"status": "complete", "payment_status": "paid", "verification_status": (target or {}).get("verification_application_status", "pending_review"), "already_processed": True}
 
     status = await stripe.get_checkout_status(session_id)
     if status.metadata.get("user_id") not in (None, current_user["id"]) and current_user.get("role") not in ("admin", "super_admin"):
