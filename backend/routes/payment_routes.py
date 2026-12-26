@@ -1019,7 +1019,8 @@ class GuestJobRequest(BaseModel):
     title: str = Field(..., min_length=3, max_length=120)
     description: str = Field(..., min_length=20, max_length=4000)
     task_type: str = Field("short_shift", pattern="^(one_time_task|short_shift|temporary_crew_assistance)$")
-    trade: str = Field(..., min_length=1, max_length=60)
+    trade: str | None = Field(None, max_length=60)  # Legacy compatibility.
+    service_id: str | None = Field(None, min_length=1, max_length=80)
     crew_needed: int = Field(..., ge=1, le=20)
     start_time: str = Field(..., min_length=8, max_length=40)
     end_time: str | None = Field(None, max_length=40)
@@ -1039,6 +1040,12 @@ class GuestJobRequest(BaseModel):
 @limiter.limit("5/minute")
 async def guest_job_checkout(data: GuestJobRequest, request: Request):
     from utils.geocoding import valid_coords, geocode_address
+    from utils.service_catalog import ensure_service_catalog, find_active_service, service_fee_snapshot
+    await ensure_service_catalog()
+    service = await find_active_service(service_id=data.service_id, name=data.trade)
+    if not service:
+        raise HTTPException(status_code=400, detail="Choose an active category from the Service Catalog")
+    service_snapshot = service_fee_snapshot(service)
     coords = valid_coords(data.lat, data.lng)
     location = ({"address": data.address, "lat": coords[0], "lng": coords[1], "city": data.city or "", "state": data.state or ""}
                 if coords else await geocode_address(data.address))
@@ -1049,9 +1056,21 @@ async def guest_job_checkout(data: GuestJobRequest, request: Request):
     session = await _stripe_checkout(
         request, origin, GUEST_JOB_PRICE, f"{origin}/post-job?guest_session_id={{CHECKOUT_SESSION_ID}}", f"{origin}/post-job",
         {"type": "guest_job", "guest_job_id": guest_id})
+    guest_job_payload = data.model_dump(exclude={"origin_url", "poster_name", "poster_email", "poster_phone", "lat", "lng", "city", "state"})
+    guest_job_payload.update({
+        "trade": service["name"],
+        "service_id": service["id"],
+        "service_number": service["service_number"],
+        "service_code": service["service_code"],
+        "service_name": service["name"],
+        "service_slug": service["slug"],
+        "service_category": service["category"],
+        "application_fee_cents": service_snapshot["application_fee_cents"],
+        "job_request_fee_cents": service_snapshot["job_request_fee_cents"],
+    })
     await db.guest_jobs.insert_one({
         "id": guest_id, "status": "pending_payment", "session_id": session.session_id,
-        "job": data.model_dump(exclude={"origin_url", "poster_name", "poster_email", "poster_phone", "lat", "lng", "city", "state"}),
+        "job": guest_job_payload,
         "location": location,
         "contact": {"name": data.poster_name, "email": data.poster_email, "phone": data.poster_phone},
         "created_at": now_str()})
@@ -1099,10 +1118,17 @@ async def guest_job_status(session_id: str, request: Request):
         "id": job_id, "contractor_id": f"guest:{guest['id']}", "contractor_name": claimed["contact"]["name"],
         "contractor_photo": None, "is_guest_post": True, "guest_job_id": guest["id"],
         "title": job["title"], "description": job["description"], "task_type": job.get("task_type", "short_shift"), "trade": job["trade"],
+        "service_id": job.get("service_id"), "service_number": job.get("service_number"),
+        "service_code": job.get("service_code"), "service_name": job.get("service_name", job["trade"]),
+        "service_slug": job.get("service_slug"), "service_category": job.get("service_category"),
+        "application_fee_cents": int(job.get("application_fee_cents", 250)),
+        "job_request_fee_cents": int(job.get("job_request_fee_cents", 750)),
         "crew_needed": job["crew_needed"], "crew_accepted": [], "start_time": job["start_time"],
         "end_time": job.get("end_time"), "pay_rate": job["pay_rate"], "location": claimed["location"],
         "status": "open", "is_emergency": False, "created_at": claimed.get("created_at", now_str()),
         "completed_at": None, "rated_crew": [], "rated_by_crew": [], "invited_crew": [], "images": [],
+        "wallet_post_paid": True, "post_fee_cents": int(round(GUEST_JOB_PRICE * 100)),
+        "post_payment_source": "stripe_guest",
     }
     try:
         inserted = await db.jobs.update_one({"id": job_id}, {"$setOnInsert": job_doc}, upsert=True)
