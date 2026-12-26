@@ -290,13 +290,17 @@ export default function CrewDashboard() {
       toast.error(t("You already have a job scheduled that overlaps with this time slot."));
       return;
     }
+    if (!window.confirm("Applying to this job costs $2.50 from your wallet. The fee provides access to this job connection and does not guarantee hiring. Continue?")) return;
     try {
+      await axios.post(`${API}/wallet/applications/${jobId}`, {}, {
+        headers: { "Idempotency-Key": `job-application-${user.id}-${jobId}` }
+      });
       await axios.post(`${API}/jobs/${jobId}/accept`);
-      toast.success(t("Job accepted!"));
+      toast.success(t("Application paid and job accepted!"));
       fetchJobs();
       fetchMyJobs();
     } catch (e) {
-      toast.error(t(e?.response?.data?.detail) || t("Failed to accept job"));
+      toast.error(t(e?.response?.data?.detail) || t("Failed to apply to this job"));
     }
   };
 
