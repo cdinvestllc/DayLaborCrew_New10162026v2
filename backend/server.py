@@ -149,6 +149,7 @@ async def startup_event():
     # Indexes
     try:
         await db.users.create_index("email", unique=True)
+        await db.users.create_index("facebook_user_id", unique=True, sparse=True)
         await db.users.create_index("referral_code", sparse=True)
         await db.users.create_index("role")
         await db.jobs.create_index("status")
