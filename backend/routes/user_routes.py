@@ -22,41 +22,6 @@ async def get_me(current_user: dict = Depends(get_current_user)):
     return user_to_response(current_user)
 
 
-@router.post("/verified-badge/apply")
-async def apply_for_verified_badge(current_user: dict = Depends(get_current_user)):
-    """Submit a free Verified Badge application; approval remains evidence-gated."""
-    role = current_user.get("role")
-    if role not in ("crew", "contractor"):
-        raise HTTPException(status_code=403, detail="Verified Badge applications are available to worker and client accounts")
-    if current_user.get("verification_application_status") == "pending_review":
-        raise HTTPException(status_code=409, detail="Your Verified Badge application is already pending")
-    if current_user.get("verification_refund_required"):
-        raise HTTPException(status_code=409, detail="A prior paid application requires refund resolution before reapplying")
-    active_field = "is_verified_worker" if role == "crew" else "is_verified_contractor"
-    expiry_field = "verified_worker_expires_at" if role == "crew" else "verified_expires_at"
-    if current_user.get(active_field):
-        expiry = current_user.get(expiry_field)
-        if not expiry:
-            raise HTTPException(status_code=409, detail="Your Verified Badge is already active")
-        try:
-            from datetime import timedelta
-            expires_at = datetime.fromisoformat(expiry.replace("Z", "+00:00"))
-            if expires_at - datetime.now(timezone.utc) > timedelta(days=30):
-                raise HTTPException(status_code=409, detail="Your Verified Badge is active; renewal opens 30 days before expiry")
-        except ValueError:
-            raise HTTPException(status_code=409, detail="Your current badge expiry must be reviewed before renewal")
-    now = datetime.now(timezone.utc).isoformat()
-    result = await db.users.update_one(
-        {"id": current_user["id"], "verification_application_status": {"$nin": ["pending_review"]}},
-        {"$set": {"verification_application_status": "pending_review", "verification_application_source": "free", "verification_application_payment_required": False, "verification_applied_at": now},
-         "$unset": {"verification_payment_status": "", "verification_payment_session_id": ""}}
-    )
-    if not result.modified_count:
-        raise HTTPException(status_code=409, detail="Your Verified Badge application is already pending")
-    updated = await db.users.find_one({"id": current_user["id"]}, {"_id": 0})
-    return {"message": "Your free Verified Badge application was submitted. Identity verification is still required before approval.", "verification_application_status": "pending_review", "user": user_to_response(updated)}
-
-
 @router.put("/profile")
 async def update_profile(data: ProfileUpdate, current_user: dict = Depends(get_current_user)):
     update = {k: v for k, v in data.model_dump().items() if v is not None}
