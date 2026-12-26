@@ -1,6 +1,7 @@
 """Tests for optional Groq/Emergent AI providers and rules-based fallback."""
 
 import asyncio
+import builtins
 import os
 import subprocess
 import sys
@@ -130,9 +131,10 @@ class BlockEmergentSdk(importlib.abc.MetaPathFinder):
 
 sys.meta_path.insert(0, BlockEmergentSdk())
 import server
-from routes import job_routes
+from routes import job_routes, payment_routes
 assert server.app is not None
 assert job_routes.router is not None
+assert payment_routes.router is not None
 """
     env = os.environ.copy()
     for key in ("EMERGENT_LLM_KEY", "GROQ_API_KEY"):
@@ -155,3 +157,21 @@ assert job_routes.router is not None
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_stripe_sdk_is_loaded_lazily_and_fails_closed_when_missing(monkeypatch):
+    from fastapi import HTTPException
+    from routes import payment_routes
+
+    original_import = builtins.__import__
+
+    def block_private_stripe(name, *args, **kwargs):
+        if name == "emergentintegrations.payments.stripe.checkout":
+            raise ImportError("Private Stripe SDK intentionally unavailable")
+        return original_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", block_private_stripe)
+    with pytest.raises(HTTPException) as exc:
+        payment_routes._load_stripe_checkout_sdk()
+    assert exc.value.status_code == 503
+    assert exc.value.detail == "Stripe checkout is unavailable in this environment"
