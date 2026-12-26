@@ -20,6 +20,42 @@
       }
     },
     {
+      "label": "DayLaborCrew: MongoDB initialize / repair",
+      "type": "shell",
+      "command": "bash",
+      "args": [
+        ".devcontainer/with-dev-env.sh",
+        ".venv/bin/python",
+        ".devcontainer/init-mongo.py"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    },
+    {
+      "label": "DayLaborCrew: MongoDB diagnostics",
+      "type": "shell",
+      "command": "bash",
+      "args": [
+        ".devcontainer/with-dev-env.sh",
+        ".venv/bin/python",
+        ".devcontainer/check-mongo.py"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    },
+    {
       "label": "DayLaborCrew: Start backend",
       "type": "shell",
       "command": "bash",
@@ -59,24 +95,6 @@
       "command": "bash",
       "args": [
         ".devcontainer/run-backend-tests.sh"
-      ],
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "problemMatcher": [],
-      "presentation": {
-        "reveal": "always",
-        "panel": "dedicated"
-      }
-    },
-    {
-      "label": "DayLaborCrew: MongoDB diagnostics",
-      "type": "shell",
-      "command": "bash",
-      "args": [
-        ".devcontainer/with-dev-env.sh",
-        ".venv/bin/python",
-        ".devcontainer/check-mongo.py"
       ],
       "options": {
         "cwd": "${workspaceFolder}"

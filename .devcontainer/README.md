@@ -10,20 +10,21 @@ This Dev Container is for isolated development and testing. It does not deploy t
 4. Allow the first Dev Container build and post-create setup to finish.
 5. The post-start command initializes the private MongoDB 7 replica set and runs the preflight checks.
 
-## Start the application
+## Start services and tests
 
-Open two VS Code terminals:
+Use Terminal, then Run Task:
 
-- Terminal 1: bash .devcontainer/start-backend.sh
-- Terminal 2: bash .devcontainer/start-frontend.sh
-
-Open the forwarded port 3000 URL. The frontend startup script detects the Codespaces URL for the backend.
-
-Run backend tests with bash .devcontainer/run-backend-tests.sh.
+- DayLaborCrew: MongoDB initialize / repair
+- DayLaborCrew: MongoDB diagnostics
+- DayLaborCrew: Environment preflight
+- DayLaborCrew: Start backend
+- DayLaborCrew: Start frontend
+- DayLaborCrew: Run backend tests
 
 ## Isolation and credentials
 
 - MongoDB 7 runs only on the private Compose network. Its data is stored in a Codespace-only Docker volume; no MongoDB port is published.
+- The MongoDB repair task refuses any host other than mongo:27017, any DB other than daylaborcrew_dev, any URI credentials, or a replica set with more than one member. It may initialize the one-member development replica set or correct its advertised hostname. It never drops collections or removes the volume.
 - The configured database is daylaborcrew_dev. Never point this environment at production or import production user/payment records.
 - A random development-only JWT_SECRET_KEY is stored under the Codespace home directory, outside the repository.
 - Stripe, PayPal, Square and VAPID credentials are unset. Verified Badge checkout and review are disabled.
@@ -34,4 +35,4 @@ Run backend tests with bash .devcontainer/run-backend-tests.sh.
 
 Use at least 4 vCPUs and 16 GB RAM where available. The workspace is limited to 3 CPUs / 10 GB and MongoDB to 0.75 CPU / 3 GB. A 64-GB storage target is recommended.
 
-Codespaces is a remote development workspace, not a production or always-on deployment server. GitHub remains the durable source of truth.
+Codespaces is a persistent remote development workspace, not a production or always-on deployment server. GitHub remains the durable source of truth.
