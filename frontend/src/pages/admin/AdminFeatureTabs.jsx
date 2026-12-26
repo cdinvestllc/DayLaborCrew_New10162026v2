@@ -1138,6 +1138,7 @@ function AdminMessagesTab() {
   const [userSearch, setUserSearch] = useState("");
   const [selectedRecipients, setSelectedRecipients] = useState([]);
   const [audienceConfirm, setAudienceConfirm] = useState(false);
+  const [allRecipientCount, setAllRecipientCount] = useState(null);
   const [audienceSending, setAudienceSending] = useState(false);
 
   const loadThreads = () => {
@@ -1165,7 +1166,19 @@ function AdminMessagesTab() {
   const sendAudienceMessage = async () => {
     if (!compose.subject.trim() || !compose.body.trim()) return toast.error("Subject and message are required");
     if (audienceMode === "selected" && selectedRecipients.length === 0) return toast.error("Select at least one recipient");
-    const count = audienceMode === "all" ? null : selectedRecipients.length;
+    let count = selectedRecipients.length;
+    if (audienceMode === "all") {
+      if (allRecipientCount === null) {
+        try {
+          const [crew, clients] = await Promise.all([
+            axios.get(`${API}/admin/users?role=crew&status=active&limit=1`),
+            axios.get(`${API}/admin/users?role=contractor&status=active&limit=1`),
+          ]);
+          count = (crew.data.total || 0) + (clients.data.total || 0);
+          setAllRecipientCount(count);
+        } catch { return toast.error("Could not count eligible recipients"); }
+      } else count = allRecipientCount;
+    }
     if (!audienceConfirm) { setAudienceConfirm(true); return; }
     setAudienceSending(true);
     try {
@@ -1174,7 +1187,7 @@ function AdminMessagesTab() {
         confirmed_recipient_count: count, subject: compose.subject, body: compose.body };
       const result = await axios.post(`${API}/admin/messages/send-audience`, payload);
       toast.success(`Message sent to ${result.data.recipient_count} users`);
-      setShowCompose(false); setAudienceConfirm(false); setSelectedRecipients([]);
+      setShowCompose(false); setAudienceConfirm(false); setSelectedRecipients([]); setAllRecipientCount(null);
       setCompose({ recipient_id: "", subject: "", body: "" }); loadThreads();
     } catch (e) { toast.error(e?.response?.data?.detail || "Failed to send audience message"); }
     finally { setAudienceSending(false); }
@@ -1276,7 +1289,7 @@ function AdminMessagesTab() {
           <div className="space-y-3">
             <div className="flex flex-wrap gap-2">
               {["single", "selected", "all"].map(mode => (
-                <button key={mode} type="button" onClick={() => { setAudienceMode(mode); setAudienceConfirm(false); }}
+                <button key={mode} type="button" onClick={() => { setAudienceMode(mode); setAudienceConfirm(false); setAllRecipientCount(null); }}
                   className={`px-3 py-2 rounded-lg text-sm font-semibold border ${audienceMode === mode ? "bg-[#0000FF] text-white border-[#0000FF]" : "border-slate-300 dark:border-slate-600"}`}>
                   {mode === "single" ? "One user" : mode === "selected" ? "Selected group" : "All users"}
                 </button>
@@ -1311,7 +1324,7 @@ function AdminMessagesTab() {
             <textarea rows={4} placeholder="Message body..." value={compose.body} onChange={e => setCompose(c => ({ ...c, body: e.target.value }))}
               className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
               data-testid="compose-body" />
-            {audienceMode !== "single" && audienceConfirm && <p className="text-sm font-semibold text-amber-700 dark:text-amber-300">Confirm delivery to {audienceMode === "all" ? "all currently eligible active users (server will recheck the audience)" : selectedRecipients.length + " selected users"}.</p>}
+            {audienceMode !== "single" && audienceConfirm && <p className="text-sm font-semibold text-amber-700 dark:text-amber-300">Confirm delivery to {audienceMode === "all" ? "all currently eligible active users (${allRecipientCount ?? "counting…"})" : selectedRecipients.length + " selected users"}.</p>}
             <div className="flex gap-2">
               <button onClick={audienceMode === "single" ? sendMessage : sendAudienceMessage} disabled={sending || audienceSending}
                 className="flex items-center gap-2 bg-[#0000FF] text-white px-5 py-2.5 rounded-lg font-bold hover:bg-blue-700 disabled:opacity-60"
