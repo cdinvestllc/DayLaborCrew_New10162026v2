@@ -118,6 +118,11 @@ async def start_conversation(data: ConversationStart, current_user: dict = Depen
         "title": f"New message: {data.subject.strip()}", "message": data.body.strip()[:100],
         "thread_id": thread_id, "read": False, "created_at": now,
     })
+    try:
+        from routes.ws_routes import manager
+        await manager.send_to_user(recipient["id"], {"type": "marketplace_message", "thread_id": thread_id, "subject": data.subject.strip()})
+    except Exception:
+        pass
     return {"thread_id": thread_id, "message": "Message sent"}
 
 
@@ -184,4 +189,9 @@ async def reply_conversation(thread_id: str, data: ConversationReply, current_us
         "title": f"Reply: {doc.get('subject', 'Message')}", "message": data.body.strip()[:100],
         "thread_id": thread_id, "read": False, "created_at": now,
     })
+    try:
+        from routes.ws_routes import manager
+        await manager.send_to_user(other_id, {"type": "marketplace_message", "thread_id": thread_id, "subject": doc.get("subject", "Message")})
+    except Exception:
+        pass
     return {"message": "Reply sent"}
