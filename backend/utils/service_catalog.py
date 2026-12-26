@@ -200,7 +200,8 @@ async def ensure_service_catalog() -> None:
         canonical_names = [by_id[sid]["name"] for sid in selected if sid in by_id]
         update = {"service_ids": selected, "primary_service_id": primary,
                   "skills": canonical_names,
-                  "trade": by_id[primary]["name"] if primary in by_id else ""}
+                  "trade": by_id[primary]["name"] if primary in by_id else "",
+                  "service_selection_required": user.get("role") in ("crew", "contractor") and not bool(selected)}
         if legacy_unmapped:
             update["legacy_service_labels"] = legacy_unmapped
         await db.users.update_one({"id": user["id"]}, {"$set": update})
