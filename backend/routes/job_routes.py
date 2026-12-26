@@ -190,7 +190,18 @@ async def list_jobs(
     if smart_match and current_user["role"] == "crew" and jobs:
         jobs = await generate_smart_job_matches(jobs, current_user)
 
-    return [_job_view_for_user(job, current_user) for job in jobs]
+    applied_ids = set()
+    if current_user.get("role") == "crew":
+        applications = await db.job_applications.find(
+            {"crew_id": current_user["id"], "status": "submitted"},
+            {"_id": 0, "job_id": 1},
+        ).to_list(1000)
+        applied_ids = {item["job_id"] for item in applications}
+    views = [_job_view_for_user(job, current_user) for job in jobs]
+    if current_user.get("role") == "crew":
+        for view in views:
+            view["has_applied"] = view["id"] in applied_ids
+    return views
 
 
 @router.get("/my-jobs")
