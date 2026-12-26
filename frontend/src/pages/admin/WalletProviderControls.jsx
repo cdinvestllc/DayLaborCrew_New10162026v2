@@ -75,12 +75,12 @@ export default function WalletProviderControls() {
                       <p className="text-xs text-slate-500 mt-1">
                         {item.configured ? "Credentials detected" : "Credentials not configured"}
                         {" · "}
-                        {item.enabled ? "Admin enabled" : "Admin disabled"}
+                        {item.enabled ? "Admin enabled" : "Admin disabled"}{" · "}{item.adapter_ready ? "Wallet adapter ready" : "Wallet adapter pending"}
                       </p>
                     </div>
                     <button
                       type="button"
-                      disabled={!!busy || (!item.enabled && !Object.values(item.gates).every(Boolean))}
+                      disabled={!!busy || (!item.enabled && (!item.adapter_ready || !Object.values(item.gates).every(Boolean)))}
                       onClick={() => toggle(id, !item.enabled)}
                       className={`rounded-lg px-4 py-2 text-sm font-bold disabled:opacity-40 ${item.enabled ? "bg-red-50 text-red-700" : "bg-slate-900 text-white"}`}
                       data-testid={`wallet-provider-${id}-toggle`}
