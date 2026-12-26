@@ -65,3 +65,11 @@ Before production badge sales:
 - Obtain legal/privacy review for identity data, biometric processing, retention, worker screening, advertising claims, and renewal disclosures.
 - Test payment success, duplicate/late webhook, refund, rejection, revocation, expiry, renewal, and public badge visibility.
 - Keep badge sales disabled until payment provider approval and end-to-end tests are complete.
+
+## Development release switches
+
+The backend defaults both switches to false:
+- `VERIFIED_BADGE_SALES_ENABLED=false` blocks new paid badge checkout sessions.
+- `VERIFIED_BADGE_IDENTITY_REVIEW_ENABLED=false` blocks admin approval from activating badges.
+
+Do not enable either switch until the identity provider and liveness flow, staff checklist, provider-approved payment/refund flow, and operational controls described above are implemented and tested. The development UI therefore displays "Opening Soon" by default. Existing badges are not bulk changed by these switches.
