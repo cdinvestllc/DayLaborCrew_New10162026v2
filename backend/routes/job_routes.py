@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone, timedelta
-from fastapi import APIRouter, HTTPException, Depends, Query, Request
+from fastapi import APIRouter, HTTPException, Depends, Query, Request, Header
 from database import db
 from auth import get_current_user, user_to_response
 from models import JobCreate, JobUpdate, RatingCreate
@@ -40,7 +40,7 @@ def _job_view_for_user(job: dict, viewer: dict) -> dict:
 @router.post("/", status_code=201)
 async def create_job(
     data: JobCreate,
-    idempotency_key: Optional[str] = Query(None, min_length=8, max_length=128, alias="idempotency_key"),
+    idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key", min_length=8, max_length=128),
     current_user: dict = Depends(get_current_user),
 ):
     if current_user["role"] != "contractor":
