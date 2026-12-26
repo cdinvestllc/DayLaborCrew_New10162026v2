@@ -281,3 +281,47 @@ def test_facebook_email_collision_does_not_silently_link_existing_account(monkey
     assert exc.value.status_code == 409
     assert "facebook_user_id" not in users.docs[0]
     assert len(users.docs) == 1
+
+
+def test_facebook_access_token_with_expired_data_access_is_rejected(monkeypatch):
+    from routes import auth_routes
+    import time
+
+    monkeypatch.setattr(auth_routes, "FACEBOOK_APP_ID", "our-app-id")
+    monkeypatch.setattr(auth_routes, "FACEBOOK_APP_SECRET", "our-app-secret")
+    fake_facebook_http_client(monkeypatch, [
+        FakeHttpResponse(200, {"data": {
+            "is_valid": True, "app_id": "our-app-id", "type": "USER",
+            "user_id": "facebook-user-1", "expires_at": 0,
+            "data_access_expires_at": int(time.time()) - 60,
+        }}),
+    ])
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(auth_routes.fetch_facebook_profile(
+            "valid-looking-token-123456", make_request({})
+        ))
+    assert exc.value.status_code == 401
+
+
+def test_facebook_link_requires_same_email_and_connects_identity(monkeypatch):
+    routes, users, _ = setup_signup_db(monkeypatch, [{
+        "id": "existing-worker",
+        "email": "worker@example.com",
+        "name": "Existing Worker",
+        "role": "crew",
+        "is_active": True,
+    }])
+    monkeypatch.setattr(routes, "fetch_facebook_profile", lambda token, request: asyncio.sleep(0, result={
+        "facebook_user_id": "facebook-linked-worker",
+        "email": "worker@example.com",
+        "name": "Existing Worker",
+        "picture": None,
+    }))
+
+    result = asyncio.run(routes.facebook_link(
+        make_request({"access_token": "valid-looking-token-123456"}),
+        {"id": "existing-worker", "email": "worker@example.com", "role": "crew"},
+    ))
+
+    assert result == {"connected": True}
+    assert users.docs[0]["facebook_user_id"] == "facebook-linked-worker"
