@@ -132,6 +132,11 @@ export default function ProfilePage() {
         city: user.location?.city || "",
         state: user.location?.state || "",
         certifications: user.certifications || [],
+        website: user.website || "",
+        years_in_business: user.years_in_business ?? "",
+        employee_count: user.employee_count ?? "",
+        pricing_info: user.pricing_info || "",
+        service_qa: user.service_qa || "",
       });
       setPortfolio(user.portfolio || []);
       setPrivacy(user.privacy || {});
@@ -161,7 +166,8 @@ export default function ProfilePage() {
   const saveProfile = async () => {
     setLoading(true);
     try {
-      const res = await axios.put(`${API}/users/profile`, form);
+      const payload = { ...form, years_in_business: form.years_in_business === "" ? null : Number(form.years_in_business), employee_count: form.employee_count === "" ? null : Number(form.employee_count) };
+      const res = await axios.put(`${API}/users/profile`, payload);
       updateUser(res.data);
       setEditing(false);
       toast.success("Profile updated!");
