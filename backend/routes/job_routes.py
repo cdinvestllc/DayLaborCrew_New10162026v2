@@ -38,68 +38,73 @@ def _job_view_for_user(job: dict, viewer: dict) -> dict:
 
 
 @router.post("/", status_code=201)
-async def create_job(data: JobCreate, current_user: dict = Depends(get_current_user)):
+async def create_job(
+    data: JobCreate,
+    idempotency_key: Optional[str] = Query(None, min_length=8, max_length=128, alias="idempotency_key"),
+    current_user: dict = Depends(get_current_user),
+):
     if current_user["role"] != "contractor":
         raise HTTPException(status_code=403, detail="Only contractors can post jobs")
-    from routes.payment_routes import consume_job_post_credit
-    await consume_job_post_credit(current_user)
+
+    # The trade must be present in the active service catalog; this prevents
+    # paid listings from bypassing marketplace categories.
+    catalog_trade = await db.trades.find_one({"name": data.trade, "is_active": True}, {"_id": 1})
+    if not catalog_trade:
+        raise HTTPException(status_code=400, detail="Choose an active service category")
+
+    coords = valid_coords(data.lat, data.lng)
+    if coords:
+        location = {"address": data.address, "lat": coords[0], "lng": coords[1],
+                    "city": data.city or "", "state": data.state or ""}
+    else:
+        location = await geocode_address(data.address)
+    if not location:
+        raise HTTPException(status_code=400, detail="We couldn't locate that address. Please pick a suggested address.")
+    images = _validated_job_images(data.images, current_user["id"])
+
+    job_id = str(uuid.uuid4())
+    request_key = idempotency_key or str(uuid.uuid4())
+    from utils.wallet import debit_wallet, refund_wallet_debit
+    ledger_entry = await debit_wallet(
+        current_user["id"], 750, purpose="job_post",
+        reference_id=job_id, idempotency_key="job-post:" + request_key,
+    )
+    job_doc = {
+        "id": job_id,
+        "contractor_id": current_user["id"],
+        "contractor_name": current_user.get("company_name") or current_user["name"],
+        "contractor_photo": current_user.get("logo") or current_user.get("profile_photo"),
+        "title": data.title, "description": data.description,
+        "task_type": data.task_type, "trade": data.trade, "crew_needed": data.crew_needed,
+        "crew_accepted": [], "start_time": data.start_time, "end_time": data.end_time,
+        "pay_rate": data.pay_rate, "location": location, "status": "open",
+        "is_emergency": data.is_emergency, "created_at": now_str(), "completed_at": None,
+        "rated_crew": [], "rated_by_crew": [], "invited_crew": [], "images": images,
+        "wallet_post_paid": True, "post_fee_cents": 750,
+        "post_payment_ledger_id": ledger_entry["id"],
+        "post_payment_request_key": request_key,
+    }
 
     try:
-        coords = valid_coords(data.lat, data.lng)
-        if coords:
-            location = {"address": data.address, "lat": coords[0], "lng": coords[1], "city": data.city or "", "state": data.state or ""}
-        else:
-            location = await geocode_address(data.address)
-        if not location:
-            raise HTTPException(status_code=400, detail="We couldn't locate that address. Please pick a suggested address.")
-        images = _validated_job_images(data.images, current_user["id"])
-    
-        job_doc = {
-            "id": str(uuid.uuid4()),
-            "contractor_id": current_user["id"],
-            "contractor_name": current_user.get("company_name") or current_user["name"],
-            "contractor_photo": current_user.get("logo") or current_user.get("profile_photo"),
-            "title": data.title,
-            "description": data.description,
-            "task_type": data.task_type,
-            "trade": data.trade,
-            "crew_needed": data.crew_needed,
-            "crew_accepted": [],
-            "start_time": data.start_time,
-            "end_time": data.end_time,
-            "pay_rate": data.pay_rate,
-            "location": location,
-            "status": "open",
-            "is_emergency": data.is_emergency,
-            "created_at": now_str(),
-            "completed_at": None,
-            "rated_crew": [],
-            "rated_by_crew": [],
-            "invited_crew": [],
-            "images": images,
-        }
-    
         await db.jobs.insert_one(job_doc)
     except Exception:
-        # A failed validation, geocoding, or database insert must not consume a paid job-post credit.
-        from routes.payment_routes import refund_job_post_credit
         try:
-            await refund_job_post_credit(current_user)
+            await refund_wallet_debit(
+                ledger_entry["id"], reason="Job creation failed",
+                idempotency_key="job-post-failure-refund:" + job_id,
+            )
         except Exception:
-            logger.exception("Failed to refund job-post credit after job creation failure")
+            logger.exception("Job creation failed and automatic wallet refund needs reconciliation")
         raise
 
-    # Broadcast via WebSocket
     try:
         from routes.ws_routes import manager
         await manager.broadcast_new_job(job_doc)
     except Exception as e:
         logger.warning(f"WS broadcast failed: {e}")
 
-    # Trigger AI matching in background (non-blocking)
     import asyncio
     asyncio.create_task(_run_ai_match(job_doc))
-
     return {k: v for k, v in job_doc.items() if k != "_id"}
 
 
