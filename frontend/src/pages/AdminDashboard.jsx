@@ -30,6 +30,7 @@ const CouponsTab = React.lazy(() => import("./admin/AdminFeatureTabs").then(m =>
 const AdminMessagesTab = React.lazy(() => import("./admin/AdminFeatureTabs").then(m => ({ default: m.AdminMessagesTab })));
 const VerifiedContractorsAdminSection = React.lazy(() => import("./admin/AdminFeatureTabs").then(m => ({ default: m.VerifiedContractorsAdminSection })));
 const MapTab = React.lazy(() => import("./admin/AdminMapTab"));
+const WalletProviderControls = React.lazy(() => import("./admin/WalletProviderControls"));
 function AdminTabLoading() {
   return <div className="flex justify-center py-12" role="status" aria-live="polite"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#0000FF]" /><span className="sr-only">Loading admin section...</span></div>;
 }
@@ -581,6 +582,8 @@ export default function AdminDashboard() {
             </button>
           </div>
         )}
+
+        {tab === "Settings" && <React.Suspense fallback={<AdminTabLoading />}><WalletProviderControls /></React.Suspense>}
 
         {/* ── Verified Contractors Admin ── */}
         {tab === "Settings" && <React.Suspense fallback={<AdminTabLoading />}><VerifiedContractorsAdminSection /></React.Suspense>}
