@@ -88,3 +88,19 @@ def test_duplicate_debit_is_idempotent(monkeypatch):
     assert first["id"] == second["id"]
     assert accounts.docs[0]["balance_cents"] == 250
     assert len(ledger.docs) == 1
+
+def test_wallet_refund_is_idempotent_and_reverses_one_debit(monkeypatch):
+    wallet, accounts, ledger = fake_wallet(monkeypatch, 500)
+    debit = asyncio.run(wallet.debit_wallet(
+        "worker", 250, purpose="job_application", reference_id="job-1",
+        idempotency_key="request-refund-1",
+    ))
+    first = asyncio.run(wallet.refund_wallet_debit(
+        debit["id"], reason="Invalid job", idempotency_key="refund-request-1",
+    ))
+    second = asyncio.run(wallet.refund_wallet_debit(
+        debit["id"], reason="Invalid job", idempotency_key="refund-request-1",
+    ))
+    assert first["id"] == second["id"]
+    assert accounts.docs[0]["balance_cents"] == 500
+    assert len([entry for entry in ledger.docs if entry["entry_type"] == "refund"]) == 1
