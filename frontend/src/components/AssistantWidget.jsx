@@ -80,7 +80,7 @@ export default function AssistantWidget() {
         role: "assistant",
         text: isSpanish
           ? "Tu solicitud escrita fue enviada. Número de caso: " + (caseId || "creado") + "."
-          : "Your written support request was submitted. Case number: " + (caseId || "created") + ".",
+          : "Your written support request was submitted. Keep this case number for reference: " + (caseId || "created") + ".",
       }]);
       setSupportOpen(false);
       setSubject("");
@@ -165,7 +165,7 @@ export default function AssistantWidget() {
               <button type="submit" disabled={!draft.trim() || sending} aria-label={isSpanish ? "Enviar mensaje" : "Send message"} className="p-3 rounded-xl bg-[#E9FF00] text-[#0B1D36] disabled:opacity-40"><Send className="w-4 h-4" /></button>
             </form>
           )}
-          <div className="px-3 pb-3 flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400"><ShieldCheck className="w-3 h-3" />{isSpanish ? "El asistente no ejecuta acciones ni ve tus datos privados." : "The assistant cannot take actions or view your private account data."}</div>
+          <div className="px-3 pb-3 flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400"><ShieldCheck className="w-3 h-3" />{isSpanish ? "No compartas contraseñas, datos de tarjeta ni números de identificación. El asistente no ve los datos de tu cuenta." : "Do not share passwords, card details, or ID numbers. The assistant cannot view your account data."}</div>
         </section>
       )}
       <button type="button" onClick={() => setOpen(value => !value)} className="flex items-center gap-2 rounded-full bg-[#E9FF00] text-[#0B1D36] px-4 py-3 font-bold shadow-xl hover:shadow-2xl" aria-expanded={open} aria-label={isSpanish ? "Abrir asistente" : "Open assistant"} data-testid="assistant-launcher">
