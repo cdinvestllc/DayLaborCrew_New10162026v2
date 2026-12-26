@@ -401,7 +401,7 @@ export default function CrewDashboard() {
             <button onClick={startVerifiedCheckout} disabled={verifiedLoading}
               className="rounded-xl bg-white text-[#0000FF] px-4 py-2.5 text-sm font-extrabold disabled:opacity-60"
               data-testid="worker-get-verified-button">
-              {verifiedLoading ? "Loading..." : `Apply — ${verifiedFee.toFixed(2)} / year`}
+              {verifiedLoading ? "Loading..." : `Apply — $${verifiedFee.toFixed(2)} / year`}
             </button>
           </div>
         )}
