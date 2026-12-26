@@ -26,8 +26,8 @@ grep -v '^emergentintegrations==' backend/requirements.txt > "$public_requiremen
 uv pip install --python .venv/bin/python -r "$public_requirements"
 
 if ! uv pip install --python .venv/bin/python 'emergentintegrations==0.1.0'; then
-  echo "NOTICE: Emergent private SDK is unavailable from public PyPI." >&2
-  echo "Core dependencies are installed; full backend startup needs the approved Emergent SDK distribution." >&2
+  echo "NOTICE: Optional Emergent provider SDK is unavailable from public PyPI." >&2
+  echo "Backend startup remains available; configure GROQ_API_KEY for Groq or use deterministic matching without an AI provider." >&2
 fi
 
 npm ci --prefix frontend --legacy-peer-deps
