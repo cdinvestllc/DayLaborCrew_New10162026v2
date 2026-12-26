@@ -122,8 +122,8 @@ export default function ContractorDashboard() {
       try {
         const res = await axios.get(`${API}/payments/verified-contractor/status/${sessionId}`);
         if (res.data.payment_status === "paid") {
-          toast.success("You are now a Verified Contractor!");
-          if (setUser) setUser(u => ({ ...u, is_verified_contractor: true }));
+          toast.success("Payment received. Your Verified Badge application is awaiting review.");
+          if (setUser) setUser(u => ({ ...u, verification_application_status: res.data.verification_status || "pending_review" }));
           setPollingVerified(false);
           setSearchParams({});
           return;
@@ -275,20 +275,29 @@ export default function ContractorDashboard() {
               data-testid="view-verified-page-link">{t("View Page" )}</a>
           </div>
         )}
+        {!pollingVerified && !user?.is_verified_contractor && user?.verification_application_status === "pending_review" && (
+          <div className="mb-4 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl p-4 flex items-center gap-3" data-testid="verified-application-pending">
+            <Shield className="w-6 h-6 text-amber-600" />
+            <div>
+              <p className="font-bold text-amber-800 dark:text-amber-200">Your Verified Badge application is under review</p>
+              <p className="text-xs text-amber-700 dark:text-amber-300">Payment is confirmed. Your badge will appear only after DayLaborCrew completes its review. This is not a background check.</p>
+            </div>
+          </div>
+        )}
         {!pollingVerified && !user?.is_verified_contractor && (
           <div className="mb-4 bg-gradient-to-r from-[#050A30] to-[#0000FF] rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center gap-4" data-testid="get-verified-banner">
             <div className="flex items-center gap-3 flex-1">
               <Shield className="w-8 h-8 text-white flex-shrink-0" />
               <div>
                 <p className="font-extrabold text-white" style={{ fontFamily: "Manrope, sans-serif" }}>{t("Get Verified — Stand Out from the Crowd" )}</p>
-                <p className="text-blue-200 text-xs">Pay a one-time fee to appear on the Verified Contractors page visible to homeowners and property managers.</p>
+                <p className="text-blue-200 text-xs">Apply for a DayLaborCrew Verified Badge. We review your account and profile before the badge appears; payment does not guarantee approval.</p>
               </div>
             </div>
             <button onClick={startVerifiedCheckout} disabled={verifiedLoading}
               className="flex items-center gap-2 bg-white text-[#0000FF] px-5 py-2.5 rounded-xl font-extrabold text-sm hover:bg-blue-50 transition-colors disabled:opacity-70 flex-shrink-0"
               data-testid="get-verified-btn">
               {verifiedLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
-              {verifiedLoading ? "Loading..." : `Get Verified — $${verifiedFee}`}
+              {verifiedLoading ? "Loading..." : `Apply for Verified Badge — ${verifiedFee}`}
             </button>
           </div>
         )}
