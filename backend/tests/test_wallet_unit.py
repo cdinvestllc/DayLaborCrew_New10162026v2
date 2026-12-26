@@ -16,17 +16,17 @@ class Result:
 
 class Collection:
     def __init__(self, docs=None): self.docs = list(docs or [])
-    async def find_one(self, q, projection=None):
+    async def find_one(self, q, projection=None, session=None):
         for d in self.docs:
             if all(d.get(k) == v for k, v in q.items()):
                 return dict(d)
         return None
-    async def insert_one(self, d):
+    async def insert_one(self, d, session=None):
         if any(x.get("idempotency_key") == d.get("idempotency_key") for x in self.docs):
             from pymongo.errors import DuplicateKeyError
             raise DuplicateKeyError("duplicate idempotency key")
         self.docs.append(dict(d))
-    async def update_one(self, q, update, upsert=False):
+    async def update_one(self, q, update, upsert=False, session=None):
         d = next((x for x in self.docs if all(x.get(k) == v for k, v in q.items() if not isinstance(v, dict))), None)
         if d is None and upsert:
             d = {"user_id": q["user_id"], "balance_cents": 0}
@@ -39,11 +39,20 @@ class Collection:
         for k, v in update.get("$setOnInsert", {}).items(): d.setdefault(k, v)
         return Result(1)
 
+class FakeSession:
+    async def __aenter__(self): return self
+    async def __aexit__(self, *args): return False
+    async def with_transaction(self, callback): return await callback(self)
+
+class FakeClient:
+    async def start_session(self): return FakeSession()
+
 def fake_wallet(monkeypatch, balance):
     from utils import wallet
     accounts = Collection([{"user_id": "worker", "balance_cents": balance}])
     ledger = Collection()
     monkeypatch.setattr(wallet, "db", types.SimpleNamespace(wallet_accounts=accounts, wallet_ledger=ledger))
+    monkeypatch.setattr(wallet, "client", FakeClient())
     return wallet, accounts, ledger
 
 def test_worker_application_debits_exactly_250_cents(monkeypatch):
