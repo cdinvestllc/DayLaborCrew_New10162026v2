@@ -1146,10 +1146,10 @@ async def set_verified_fee(request: Request, admin: dict = Depends(require_admin
 
 @router.get("/verified-workers")
 async def list_verified_workers(admin: dict = Depends(require_admin), status: str = "pending_review", limit: int = 100):
-    if status not in ("pending_review", "approved", "revoked", "expired"):
+    if status not in ("pending_review", "approved", "rejected", "revoked", "expired"):
         raise HTTPException(status_code=400, detail="Invalid verification status")
     query = {"role": "crew", "verification_application_status": status}
-    docs = await db.users.find(query, {"_id": 0, "password_hash": 0, "email": 0, "phone": 0}).limit(min(max(limit, 1), 200)).to_list(min(max(limit, 1), 200))
+    docs = await db.users.find(query, {"_id": 0, "password_hash": 0}).limit(min(max(limit, 1), 200)).to_list(min(max(limit, 1), 200))
     return docs
 
 
@@ -1175,14 +1175,17 @@ async def review_verified_worker(user_id: str, request: Request, admin: dict = D
             "verification_review_note": note,
         }
     else:
+        was_pending = user.get("verification_application_status") == "pending_review"
         update_fields = {
             "is_verified_worker": False,
-            "verification_application_status": "revoked",
+            "verification_application_status": "rejected" if was_pending else "revoked",
             "verification_revoked_at": now.isoformat(),
             "verification_reviewed_at": now.isoformat(),
             "verification_reviewed_by": admin["id"],
             "verification_review_note": note,
         }
+        if was_pending and user.get("verification_payment_status") == "paid":
+            update_fields["verification_refund_required"] = True
     await db.users.update_one({"id": user_id}, {"$set": update_fields})
     await log_activity(request, admin, "review_verified_worker", target_type="user", target_id=user_id,
                        details=f"approved={approve}" + (f", note={note}" if note else ""))
