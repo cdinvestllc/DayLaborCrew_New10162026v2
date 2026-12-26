@@ -116,6 +116,24 @@ export default function ProfilePage() {
   const fileRef = useRef(null);
   const portfolioRef = useRef(null);
 
+  const fetchRatings = useCallback(async () => {
+    try {
+      const myJobs = await axios.get(`${API}/jobs/my-jobs`);
+      const completedJobs = (myJobs.data || []).filter(j => j.status === "completed");
+      if (completedJobs.length > 0) {
+        const ratingRes = await axios.get(`${API}/jobs/${completedJobs[0].id}/ratings`);
+        setRatings(ratingRes.data.filter(r => r.rated_id === user?.id) || []);
+      }
+    } catch { }
+  }, [user?.id]);
+
+  const fetchReferralInfo = useCallback(async () => {
+    try {
+      const res = await axios.get(`${API}/users/referral/info`);
+      setReferralInfo(res.data);
+    } catch { }
+  }, []);
+
   useEffect(() => {
     if (user) {
       setForm({
@@ -146,24 +164,6 @@ export default function ProfilePage() {
       fetchRatings();
     }
   }, [user, fetchReferralInfo, fetchRatings]);
-
-  const fetchRatings = useCallback(async () => {
-    try {
-      const myJobs = await axios.get(`${API}/jobs/my-jobs`);
-      const completedJobs = (myJobs.data || []).filter(j => j.status === "completed");
-      if (completedJobs.length > 0) {
-        const ratingRes = await axios.get(`${API}/jobs/${completedJobs[0].id}/ratings`);
-        setRatings(ratingRes.data.filter(r => r.rated_id === user?.id) || []);
-      }
-    } catch { }
-  }, [user?.id]);
-
-  const fetchReferralInfo = useCallback(async () => {
-    try {
-      const res = await axios.get(`${API}/users/referral/info`);
-      setReferralInfo(res.data);
-    } catch { }
-  }, []);
 
   const saveProfile = async () => {
     setLoading(true);
