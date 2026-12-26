@@ -117,6 +117,22 @@ export default function LandingPage() {
         </div>
       </section>
 
+      {/* Marketplace audiences and one-time task examples */}
+      <section className="py-16 bg-slate-50 dark:bg-[#0F172A]" data-testid="marketplace-audiences">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center max-w-3xl mx-auto mb-10">
+            <h2 className="text-3xl sm:text-4xl font-extrabold text-[#050A30] dark:text-white mb-4" style={{ fontFamily: "Manrope, sans-serif" }}>Not every job is a big project.</h2>
+            <p className="text-slate-600 dark:text-slate-300 text-lg">Sometimes you just need another set of hands. DayLaborCrew is for one-time tasks, short shifts, and temporary help — between doing it all yourself and hiring a full-service contractor.</p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div className="card p-6"><h3 className="font-extrabold text-xl text-[#050A30] dark:text-white mb-2">Homeowners & everyday clients</h3><p className="text-sm text-slate-500 dark:text-slate-300 mb-4">Garage cleanouts, moving and lifting, yard cleanup, furniture assembly, event setup, seasonal chores, and help around the property.</p><Link to="/post-job" className="text-[#0000CC] dark:text-[#7EC8E3] font-bold text-sm">Post a one-time task →</Link></div>
+            <div className="card p-6"><h3 className="font-extrabold text-xl text-[#050A30] dark:text-white mb-2">Property managers & businesses</h3><p className="text-sm text-slate-500 dark:text-slate-300 mb-4">Turnover assistance, cleanups, moving supplies, event support, grounds work, maintenance assistance, and temporary staffing.</p><Link to="/auth?mode=register&role=contractor" className="text-[#0000CC] dark:text-[#7EC8E3] font-bold text-sm">Create a client account →</Link></div>
+            <div className="card p-6"><h3 className="font-extrabold text-xl text-[#050A30] dark:text-white mb-2">Contractors & skilled trades</h3><p className="text-sm text-slate-500 dark:text-slate-300 mb-4">A laborer to hold a ladder, carry materials, help with a delivery, assist a crew, or cover a short-term labor need.</p><Link to="/auth?mode=register&role=contractor" className="text-[#0000CC] dark:text-[#7EC8E3] font-bold text-sm">Find extra hands →</Link></div>
+          </div>
+          <div className="text-center mt-8"><p className="text-slate-600 dark:text-slate-300 mb-3">Looking to earn? Find a few hours of work, a day of income, or occasional jobs that fit your schedule.</p><Link to="/auth?mode=register&role=crew" className="inline-flex items-center gap-2 bg-[#0000FF] text-white px-6 py-3 rounded-xl font-bold">Join as a worker <ArrowRight className="w-4 h-4" /></Link></div>
+        </div>
+      </section>
+
       {/* Stats */}
       <section className="bg-[#050A30] py-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
