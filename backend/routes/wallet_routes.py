@@ -42,7 +42,8 @@ async def apply_to_job(
         raise HTTPException(status_code=403, detail="Only worker accounts can apply to jobs")
     job = await db.jobs.find_one(
         {"id": job_id, "status": "open"},
-        {"_id": 0, "id": 1, "contractor_id": 1, "title": 1, "wallet_post_paid": 1},
+        {"_id": 0, "id": 1, "contractor_id": 1, "title": 1, "wallet_post_paid": 1,
+         "application_fee_cents": 1, "service_id": 1},
     )
     if not job or not job.get("wallet_post_paid"):
         raise HTTPException(status_code=404, detail="This job is not available for paid applications")
@@ -50,6 +51,7 @@ async def apply_to_job(
     existing = await db.job_applications.find_one(
         {"job_id": job_id, "crew_id": user["id"]}, {"_id": 0}
     )
+    fee_cents = int(job.get("application_fee_cents", 250))
     now = datetime.now(timezone.utc).isoformat()
     if existing:
         if existing.get("status") == "submitted":
@@ -70,7 +72,7 @@ async def apply_to_job(
         app = {
             "id": str(uuid.uuid4()), "job_id": job_id, "crew_id": user["id"],
             "contractor_id": job["contractor_id"], "idempotency_key": idempotency_key,
-            "fee_cents": 250, "status": "payment_pending", "created_at": now,
+            "fee_cents": fee_cents, "status": "payment_pending", "created_at": now,
         }
         try:
             await db.job_applications.insert_one(app)
@@ -85,8 +87,9 @@ async def apply_to_job(
     # A retry after a process interruption reuses the same ledger key. If the debit
     # committed, debit_wallet returns the posted entry; if it did not, it performs it.
     try:
+        fee_cents = int(app.get("fee_cents", fee_cents))
         entry = await debit_wallet(
-            user["id"], 250, purpose="job_application", reference_id=job_id,
+            user["id"], fee_cents, purpose="job_application", reference_id=job_id,
             idempotency_key="job-application:" + idempotency_key,
         )
     except HTTPException as exc:
@@ -107,7 +110,7 @@ async def apply_to_job(
     )
     await _notify_client_of_application(job, user)
     return {
-        "application_id": app["id"], "status": "submitted", "fee_cents": 250,
+        "application_id": app["id"], "status": "submitted", "fee_cents": fee_cents,
         "job_id": job_id, "message": "Application submitted",
     }
 
