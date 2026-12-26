@@ -58,16 +58,17 @@ def test_contractor_can_start_conversation_with_worker(monkeypatch):
     ])
     conversations = FakeCollection()
     notifications = FakeCollection()
+    jobs = FakeCollection([{"id": "job-1", "contractor_id": "client-1", "wallet_post_paid": True}])
     fake_db = types.SimpleNamespace(
-        users=users, marketplace_conversations=conversations, notifications=notifications,
+        users=users, jobs=jobs, marketplace_conversations=conversations, notifications=notifications,
     )
     monkeypatch.setattr(routes, "db", fake_db)
-    async def paid_unlock(viewer, target):
+    async def paid_unlock(viewer, target, job_id):
         return True
-    monkeypatch.setattr(routes, "has_contact_access", paid_unlock)
+    monkeypatch.setattr(routes, "has_paid_job_connection", paid_unlock)
     payload = routes.ConversationStart(
         recipient_id="worker-1", subject="Short shift opportunity",
-        body="Are you available for a short landscaping shift?",
+        body="Are you available for a short landscaping shift?", job_id="job-1",
     )
     result = asyncio.run(routes.start_conversation(
         payload, {"id": "client-1", "name": "Client One", "role": "contractor"},
@@ -92,14 +93,14 @@ def test_marketplace_conversation_is_locked_without_paid_unlock(monkeypatch):
     ])
     conversations = FakeCollection()
     fake_db = types.SimpleNamespace(
-        users=users, marketplace_conversations=conversations, notifications=FakeCollection(),
+        users=users, jobs=FakeCollection(), marketplace_conversations=conversations, notifications=FakeCollection(),
     )
     monkeypatch.setattr(routes, "db", fake_db)
 
-    async def no_paid_unlock(viewer, target):
+    async def no_paid_unlock(viewer, target, job_id):
         return False
 
-    monkeypatch.setattr(routes, "has_contact_access", no_paid_unlock)
+    monkeypatch.setattr(routes, "has_paid_job_connection", no_paid_unlock)
     payload = routes.ConversationStart(
         recipient_id="worker-1", subject="Short shift opportunity",
         body="Are you available for a short landscaping shift?",
