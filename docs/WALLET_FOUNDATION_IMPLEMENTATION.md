@@ -6,7 +6,7 @@
 - Wallet credits, debits, and compensating refunds execute in MongoDB transactions through the Motor client's `with_transaction`; the wallet fails closed if transaction support is unavailable.
 - Authenticated wallet balance endpoint: `GET /api/wallet/balance`.
 - Worker application endpoint: `POST /api/wallet/applications/{job_id}`; charges 250 cents and requires `Idempotency-Key`.
-- Worker dashboard applies the $2.50 charge before job acceptance. The job-accept endpoint independently rejects calls without a submitted paid application.
+- Worker dashboard submits a $2.50 application without auto-accepting the job. The client receives an idempotent notification and can open a conversation with the applicant. The separate job-accept endpoint rejects calls without a submitted paid application.
 - Authenticated client job posting charges 750 cents. The active service-catalog category is validated before charging, and the dashboard discloses the fee before submission.
 - Client job posts reserve a durable idempotency record and deterministic job ID. Retrying with the same request key reuses the same debit and completes publication instead of charging again.
 - Every wallet-paid job records its post debit ledger ID. Every paid worker application records its debit ledger ID.
