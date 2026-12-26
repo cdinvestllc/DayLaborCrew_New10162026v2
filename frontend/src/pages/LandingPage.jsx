@@ -243,10 +243,8 @@ export default function LandingPage() {
           <div className="flex flex-col md:flex-row justify-between items-start gap-8 mb-8">
             <div>
               <div className="flex items-center gap-2 mb-3">
-                <div className="w-8 h-8 bg-[#0000FF] rounded-lg flex items-center justify-center">
-                  <Briefcase className="w-4 h-4 text-white" />
-                </div>
-                <span className="text-white font-extrabold" style={{ fontFamily: "Manrope, sans-serif" }}>TheDayLaborers</span>
+                <img src="/daylaborcrew-mark.svg" alt="" className="w-8 h-8 rounded-lg" />
+                <span className="text-white font-extrabold" style={{ fontFamily: "Manrope, sans-serif" }}>DayLaborCrew</span>
               </div>
               <p className="text-slate-400 text-sm max-w-xs">A Blue Collar ME Company. Connecting people who need a hand with people ready to work — for one-time tasks, short shifts, and temporary labor.</p>
             </div>
@@ -272,7 +270,7 @@ export default function LandingPage() {
             </div>
           </div>
           <div className="border-t border-slate-800 pt-6 text-center text-slate-500 text-sm">
-            &copy; {new Date().getFullYear()} TheDayLaborers. A Blue Collar ME Company. All rights reserved.
+            &copy; {new Date().getFullYear()} DayLaborCrew. A Blue Collar ME Company. All rights reserved.
           </div>
         </div>
       </footer>
