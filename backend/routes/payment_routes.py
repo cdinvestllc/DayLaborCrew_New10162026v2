@@ -140,6 +140,16 @@ async def get_owned_tx(session_id: str, user: dict) -> dict | None:
 def now_str():
     return datetime.now(timezone.utc).isoformat()
 
+
+def _verification_application_update(session_id: str, applied_at: str) -> dict:
+    """Paid badge fees create a review application; payment never grants the badge."""
+    return {
+        "verification_application_status": "pending_review",
+        "verification_payment_status": "paid",
+        "verification_applied_at": applied_at,
+        "verification_payment_session_id": session_id,
+    }
+
 def require_stripe_configured():
     if not STRIPE_API_KEY:
         raise HTTPException(status_code=503, detail="Stripe is not configured")
@@ -843,12 +853,7 @@ async def verified_contractor_status(session_id: str, request: Request, current_
                 # Payment only submits the application. It never grants a trust badge.
                 await db.users.update_one(
                     {"id": user_id},
-                    {"$set": {
-                        "verification_application_status": "pending_review",
-                        "verification_payment_status": "paid",
-                        "verification_applied_at": application_now,
-                        "verification_payment_session_id": session_id,
-                    }}
+                    {"$set": _verification_application_update(session_id, application_now)}
                 )
                 await db.payment_transactions.update_one(
                     {"session_id": session_id, "payment_status": "processing"},
