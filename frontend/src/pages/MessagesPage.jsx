@@ -70,6 +70,8 @@ export default function MessagesPage() {
   const [threads, setThreads] = useState([]);
   const [activeThread, setActiveThread] = useState(null);
   const [recipient, setRecipient] = useState(null);
+  const [eligibleJobs, setEligibleJobs] = useState([]);
+  const [selectedJobId, setSelectedJobId] = useState(jobId || "");
   const [loading, setLoading] = useState(true);
   const [loadingThread, setLoadingThread] = useState(false);
   const [subject, setSubject] = useState("");
@@ -100,10 +102,21 @@ export default function MessagesPage() {
   useEffect(() => {
     if (!recipientId) { setRecipient(null); return; }
     let active = true;
-    axios.get(`${API}/users/public/${recipientId}`).then(r => {
-      if (active) { setRecipient(r.data); setActiveThread(null); setSubject(user?.role === "contractor" ? "Work opportunity" : "Question about a job"); }
+    setSelectedJobId(jobId || "");
+    Promise.all([
+      axios.get(`${API}/users/public/${recipientId}`),
+      axios.get(`${API}/messages/eligible-jobs/${recipientId}`)
+    ]).then(([profileResponse, jobsResponse]) => {
+      if (active) {
+        setRecipient(profileResponse.data);
+        setActiveThread(null);
+        setSubject(user?.role === "contractor" ? "Work opportunity" : "Question about a job");
+        const jobs = Array.isArray(jobsResponse.data) ? jobsResponse.data : [];
+        setEligibleJobs(jobs);
+        if (!jobId && jobs.length) setSelectedJobId(jobs[0].id);
+      }
     }).catch(e => {
-      if (active) setError(e?.response?.data?.detail || (isSpanish ? "Este perfil no está disponible en tu aplicación." : "This profile is not available in your app."));
+      if (active) setError(e?.response?.data?.detail || (isSpanish ? "No hay una conexión de trabajo pagada disponible." : "No eligible paid job connection is available."));
     });
     return () => { active = false; };
   }, [recipientId, user?.role, isSpanish]);
@@ -132,11 +145,11 @@ export default function MessagesPage() {
 
   const sendNew = async (e) => {
     e.preventDefault();
-    if (!recipient || !subject.trim() || !draft.trim()) return;
+    if (!recipient || !selectedJobId || !subject.trim() || !draft.trim()) return;
     setSending(true); setError("");
     try {
       const r = await axios.post(`${API}/messages/conversations`, {
-        recipient_id: recipient.id, subject: subject.trim(), body: draft.trim(), job_id: jobId || null,
+        recipient_id: recipient.id, subject: subject.trim(), body: draft.trim(), job_id: selectedJobId,
       });
       setDraft(""); setRecipient(null);
       await loadThreads();
@@ -205,9 +218,16 @@ export default function MessagesPage() {
                 </div>
                 {showProfile && <div className="lg:hidden border-b border-slate-100 dark:border-slate-800 max-h-[45vh] overflow-y-auto"><ProfilePanel profile={profile} isSpanish={isSpanish} /></div>}
                 <form onSubmit={sendNew} className="p-4 flex-1 flex flex-col gap-3">
+                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">{isSpanish ? "Conexión de trabajo pagada" : "Paid job connection"}
+                    <select value={selectedJobId} onChange={e => setSelectedJobId(e.target.value)} required className="mt-1 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm">
+                      <option value="">{isSpanish ? "Selecciona un trabajo" : "Select a job"}</option>
+                      {eligibleJobs.map(job => <option key={job.id} value={job.id}>{job.title}</option>)}
+                    </select>
+                  </label>
+                  {eligibleJobs.length === 0 && <p className="text-xs text-amber-700 dark:text-amber-300">{isSpanish ? "Ambas partes deben completar el pago requerido para el mismo trabajo antes de enviar mensajes." : "Both participants must complete the required payment for the same job before messaging."}</p>}
                   <input value={subject} onChange={e => setSubject(e.target.value)} maxLength={120} minLength={3} required placeholder={isSpanish ? "Asunto" : "Subject"} className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm" />
                   <textarea value={draft} onChange={e => setDraft(e.target.value)} maxLength={4000} required rows={7} placeholder={isSpanish ? "Escribe tu mensaje..." : "Write your message..."} className="w-full flex-1 min-h-[180px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 text-sm resize-y" />
-                  <button disabled={sending || !draft.trim() || subject.trim().length < 3} className="self-end flex items-center gap-2 rounded-xl bg-[#0B1D36] text-white px-5 py-2.5 text-sm font-bold disabled:opacity-50"><Send className="w-4 h-4" />{sending ? "Sending..." : (isSpanish ? "Enviar" : "Send message")}</button>
+                  <button disabled={sending || !selectedJobId || !draft.trim() || subject.trim().length < 3} className="self-end flex items-center gap-2 rounded-xl bg-[#0B1D36] text-white px-5 py-2.5 text-sm font-bold disabled:opacity-50"><Send className="w-4 h-4" />{sending ? "Sending..." : (isSpanish ? "Enviar" : "Send message")}</button>
                 </form>
               </>
             ) : activeThread ? (
