@@ -47,6 +47,8 @@ class Certification(BaseModel):
 
 class ProfileUpdate(BaseModel):
     name: Optional[str] = None
+    display_name_mode: Optional[str] = Field(None, pattern="^(real_name|username)$")
+    username: Optional[str] = Field(None, min_length=3, max_length=24, pattern="^[A-Za-z0-9_]+$")
     phone: Optional[str] = None
     bio: Optional[str] = None
     trade: Optional[str] = None
