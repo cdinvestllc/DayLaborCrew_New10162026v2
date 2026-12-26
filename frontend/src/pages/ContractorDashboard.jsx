@@ -105,7 +105,12 @@ export default function ContractorDashboard() {
       await Promise.all([
         fetchJobs(),
         fetchCrew(),
-        axios.get(`${API}/public/services`).then(response => setServiceCatalog(response.data || [])),
+        axios.get(`${API}/public/services`)
+          .then(response => setServiceCatalog(response.data || []))
+          .catch(error => {
+            console.error("Service Catalog load failed:", error?.response?.data || error);
+            toast.error("Could not load the Service Catalog. Refresh the page to try again.");
+          }),
       ]);
       setLoading(false);
     };
