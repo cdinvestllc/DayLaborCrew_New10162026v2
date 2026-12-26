@@ -2,6 +2,7 @@
 import uuid
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Header, HTTPException
+from pymongo.errors import DuplicateKeyError
 from auth import get_current_user
 from database import db
 from utils.wallet import wallet_balance, debit_wallet
@@ -23,13 +24,29 @@ async def apply_to_job(job_id: str, idempotency_key: str = Header(..., alias="Id
         raise HTTPException(status_code=404, detail="Open job not found")
     existing = await db.job_applications.find_one({"job_id": job_id, "crew_id": user["id"]}, {"_id": 0})
     if existing:
-        return {"application_id": existing["id"], "status": existing["status"], "already_applied": True}
-    entry = await debit_wallet(user["id"], 250, purpose="job_application",
-        reference_id=job_id, idempotency_key="job-application:" + idempotency_key)
+        if existing.get("idempotency_key") != idempotency_key:
+            return {"application_id": existing["id"], "status": existing["status"], "already_applied": True}
+        if existing.get("status") == "submitted":
+            return {"application_id": existing["id"], "status": "submitted", "already_applied": True}
+        raise HTTPException(status_code=409, detail="Your application is already processing; contact support if it remains pending")
+    now = datetime.now(timezone.utc).isoformat()
     app = {"id": str(uuid.uuid4()), "job_id": job_id, "crew_id": user["id"],
-           "contractor_id": job["contractor_id"], "payment_ledger_id": entry["id"],
-           "fee_cents": 250, "status": "submitted",
-           "created_at": datetime.now(timezone.utc).isoformat()}
-    await db.job_applications.insert_one(app)
-    return {"application_id": app["id"], "status": app["status"], "fee_cents": 250,
+           "contractor_id": job["contractor_id"], "idempotency_key": idempotency_key,
+           "fee_cents": 250, "status": "payment_pending", "created_at": now}
+    try:
+        await db.job_applications.insert_one(app)
+    except DuplicateKeyError:
+        existing = await db.job_applications.find_one({"job_id": job_id, "crew_id": user["id"]}, {"_id": 0})
+        if existing and existing.get("status") == "submitted":
+            return {"application_id": existing["id"], "status": "submitted", "already_applied": True}
+        raise HTTPException(status_code=409, detail="An application for this job is already being processed")
+    try:
+        entry = await debit_wallet(user["id"], 250, purpose="job_application",
+            reference_id=job_id, idempotency_key="job-application:" + idempotency_key)
+        await db.job_applications.update_one({"id": app["id"], "status": "payment_pending"},
+            {"$set": {"payment_ledger_id": entry["id"], "status": "submitted", "paid_at": now}})
+    except Exception:
+        await db.job_applications.delete_one({"id": app["id"], "status": "payment_pending"})
+        raise
+    return {"application_id": app["id"], "status": "submitted", "fee_cents": 250,
             "job_id": job_id, "message": "Application submitted"}
