@@ -1,3 +1,4 @@
+import os
 from fastapi import APIRouter, HTTPException, Depends, Query, Request
 from database import db
 from auth import get_current_user, bump_token_version, log_security_event
@@ -1165,6 +1166,8 @@ async def review_verified_worker(user_id: str, request: Request, admin: dict = D
         raise HTTPException(status_code=409, detail="A paid application awaiting review is required before approval")
     if approve and body.get("review_attestation") is not True:
         raise HTTPException(status_code=400, detail="Admin review attestation is required before granting a Verified Badge")
+    if approve and os.environ.get("VERIFIED_BADGE_IDENTITY_REVIEW_ENABLED", "false").lower() != "true":
+        raise HTTPException(status_code=503, detail="Verified Badge approval is locked until the identity-review process is enabled")
     now = datetime.now(timezone.utc)
     if approve:
         update_fields = {
