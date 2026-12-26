@@ -5,11 +5,14 @@ import {
   NavigationControl,
   GeolocateControl,
   LngLatBounds,
+  setWorkerUrl,
 } from "maplibre-gl";
+import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
 
-// MapLibre GL JS v5 ships with its worker bundled in the library.
-// The separate module-worker setup belongs to the v6 packaging model.
+// MapLibre GL JS v6 is ESM-only and requires an explicit worker URL with Vite.
+setWorkerUrl(workerUrl);
+
 export {
   Map,
   Marker,
