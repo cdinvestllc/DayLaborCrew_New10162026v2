@@ -245,3 +245,22 @@ def test_public_rating_breakdown_counts_only_visible_valid_ratings(monkeypatch):
     assert result["total"] == 3
     assert result["counts"] == {"1": 0, "2": 0, "3": 0, "4": 1, "5": 2}
     assert result["percentages"]["5"] == 67
+
+def test_paid_job_connection_requires_both_wallet_payments_for_same_job(monkeypatch):
+    from utils import profile_view
+
+    jobs = FakeCollection([{
+        "id": "job-1", "contractor_id": "client-1", "wallet_post_paid": True,
+        "post_payment_ledger_id": "client-ledger-1",
+    }])
+    applications = FakeCollection([{
+        "job_id": "job-1", "contractor_id": "client-1", "crew_id": "worker-1",
+        "status": "submitted", "payment_ledger_id": "worker-ledger-1",
+    }])
+    monkeypatch.setattr(profile_view, "db", types.SimpleNamespace(jobs=jobs, job_applications=applications))
+    client = {"id": "client-1", "role": "contractor"}
+    worker = {"id": "worker-1", "role": "crew"}
+    assert asyncio.run(profile_view.has_paid_job_connection(client, worker, "job-1"))
+    assert not asyncio.run(profile_view.has_paid_job_connection(client, worker, "job-2"))
+    applications.docs[0]["status"] = "refunded"
+    assert not asyncio.run(profile_view.has_paid_job_connection(client, worker, "job-1"))
