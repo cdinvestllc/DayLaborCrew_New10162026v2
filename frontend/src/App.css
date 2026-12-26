@@ -90,12 +90,12 @@ h1, h2, h3, h4, h5, h6 {
 
 /* DayLaborCrew brand system — opt-in visual skin, independent of app behavior. */
 :root {
-  --dlc-navy: #0B1D36;
-  --dlc-navy-raised: #12294A;
-  --dlc-yellow: #E9FF00;
-  --dlc-cyan: #26A9E0;
-  --dlc-sky: #8CE2FA;
-  --dlc-light: #F4F7FB;
+  --dlc-navy: #050A30;
+  --dlc-navy-raised: #101B42;
+  --dlc-yellow: #EED202;
+  --dlc-cyan: #0000FF;
+  --dlc-sky: #7EC8E3;
+  --dlc-light: #F5F7FB;
 }
 body.ui-modern {
   font-family: "Inter", sans-serif;
@@ -122,7 +122,7 @@ body.ui-modern .card {
   box-shadow: 0 10px 30px rgba(11,29,54,.07);
 }
 html.dark body.ui-modern .card {
-  background: #12294A;
+  background: #101B42;
   border-color: rgba(140,226,250,.16);
   box-shadow: 0 14px 34px rgba(0,0,0,.20);
 }
@@ -157,7 +157,7 @@ body.ui-modern button[class*="bg-[#000C66]"] {
   background: var(--dlc-navy) !important;
 }
 body.ui-modern [class*="text-[#7EC8E3]"],
-body.ui-modern [class*="text-[#8CE2FA]"] { color: var(--dlc-sky) !important; }
+body.ui-modern [class*="text-[#7EC8E3]"] { color: var(--dlc-sky) !important; }
 body.ui-modern [class*="text-[#0000FF]"] { color: var(--dlc-cyan) !important; }
 body.ui-modern [class*="border-[#7EC8E3]"] { border-color: rgba(140,226,250,.5) !important; }
 body.ui-modern input,
@@ -211,7 +211,7 @@ body.ui-modern .pulse-glow { animation: dlc-cyan-pulse 2.4s infinite; }
 /* Shared surfaces and cinematic landing treatment for the refreshed skin. */
 body.ui-modern [class*="bg-slate-50"],
 body.ui-modern [class*="bg-white"] {
-  background-color: #F4F7FB;
+  background-color: #F5F7FB;
 }
 body.ui-modern [class*="border-slate-200"],
 body.ui-modern [class*="border-slate-300"] {
