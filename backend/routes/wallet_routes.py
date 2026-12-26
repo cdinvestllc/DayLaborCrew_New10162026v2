@@ -120,22 +120,6 @@ async def refund_wallet_charge(
     refund = await refund_wallet_debit(
         ledger_entry_id, reason=data.reason,
         idempotency_key="admin-refund:" + data.idempotency_key,
+        actor_id=user["id"],
     )
-    job_id = original.get("reference_id")
-    now = datetime.now(timezone.utc).isoformat()
-    if original.get("purpose") == "job_application":
-        await db.job_applications.update_one(
-            {"job_id": job_id, "crew_id": original["user_id"], "payment_ledger_id": ledger_entry_id},
-            {"$set": {"status": "refunded", "refunded_at": now}},
-        )
-    elif original.get("purpose") == "job_post":
-        await db.jobs.update_one(
-            {"id": job_id, "post_payment_ledger_id": ledger_entry_id},
-            {"$set": {"wallet_post_paid": False, "status": "suspended", "payment_refunded_at": now}},
-        )
-    await db.wallet_refund_audit.insert_one({
-        "id": str(uuid.uuid4()), "ledger_entry_id": ledger_entry_id,
-        "refund_ledger_id": refund["id"], "actor_id": user["id"],
-        "reason": data.reason, "created_at": now,
-    })
-    return {"status": "refunded", "refund_ledger_id": refund["id"], "job_id": job_id}
+    return {"status": "refunded", "refund_ledger_id": refund["id"], "job_id": original.get("reference_id")}
