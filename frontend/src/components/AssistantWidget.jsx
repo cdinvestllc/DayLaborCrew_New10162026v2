@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import axios from "axios";
-import { Bot, X, Send, Loader2, LifeBuoy, ChevronDown, MessageCircle, ShieldCheck } from "lucide-react";
+import { Bot, X, Send, Loader2, LifeBuoy, ChevronDown, MessageCircle, ShieldCheck, ClipboardList, RefreshCw } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { useLanguage } from "../contexts/LanguageContext";
 
@@ -25,6 +25,10 @@ export default function AssistantWidget() {
   const [description, setDescription] = useState("");
   const [review, setReview] = useState(false);
   const [savingCase, setSavingCase] = useState(false);
+  const [showCases, setShowCases] = useState(false);
+  const [supportCases, setSupportCases] = useState([]);
+  const [loadingCases, setLoadingCases] = useState(false);
+  const [casesError, setCasesError] = useState("");
   const scrollRef = useRef(null);
   const isSpanish = lang === "es";
 
@@ -65,6 +69,34 @@ export default function AssistantWidget() {
     }
   };
 
+  const loadSupportCases = async () => {
+    setLoadingCases(true);
+    setCasesError("");
+    try {
+      const response = await axios.get(API + "/ai/support/cases", { params: { limit: 50 } });
+      setSupportCases(Array.isArray(response.data?.cases) ? response.data.cases : []);
+    } catch (error) {
+      setCasesError(error?.response?.data?.detail || (isSpanish
+        ? "No se pudieron cargar tus solicitudes."
+        : "We couldn’t load your support requests."));
+    } finally {
+      setLoadingCases(false);
+    }
+  };
+
+  const caseStatusLabel = (status) => {
+    const labels = isSpanish
+      ? { open: "Abierto", in_progress: "En progreso", waiting_on_user: "Esperando tu respuesta", resolved: "Resuelto", closed: "Cerrado" }
+      : { open: "Open", in_progress: "In progress", waiting_on_user: "Waiting on you", resolved: "Resolved", closed: "Closed" };
+    return labels[status] || status || (isSpanish ? "Desconocido" : "Unknown");
+  };
+
+  const formatCaseDate = (value) => {
+    if (!value) return "";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString(isSpanish ? "es-US" : "en-US");
+  };
+
   const createSupportCase = async (event) => {
     event.preventDefault();
     if (!subject.trim() || description.trim().length < 10 || savingCase) return;
@@ -83,6 +115,7 @@ export default function AssistantWidget() {
           : "Your written support request was submitted. Keep this case number for reference: " + (caseId || "created") + ".",
       }]);
       setSupportOpen(false);
+      setShowCases(false);
       setSubject("");
       setDescription("");
       setReview(false);
@@ -127,11 +160,37 @@ export default function AssistantWidget() {
             <div className="px-3 pt-3 flex flex-wrap gap-2 border-t border-slate-100 dark:border-slate-800">
               <button type="button" onClick={() => sendMessage(isSpanish ? "¿Cómo publico una tarea o un turno corto?" : "How do I post a task or short shift?")} className="text-xs rounded-full border border-slate-200 dark:border-slate-700 px-3 py-1.5 hover:border-sky-500">{isSpanish ? "Publicar una tarea" : "Post a task"}</button>
               <button type="button" onClick={() => sendMessage(isSpanish ? "¿Cómo funciona la verificación?" : "How does verification work?")} className="text-xs rounded-full border border-slate-200 dark:border-slate-700 px-3 py-1.5 hover:border-sky-500">{isSpanish ? "Verificación" : "Verification"}</button>
-              <button type="button" onClick={() => setSupportOpen(true)} className="text-xs rounded-full border border-slate-200 dark:border-slate-700 px-3 py-1.5 hover:border-sky-500 flex items-center gap-1"><LifeBuoy className="w-3.5 h-3.5" /> {isSpanish ? "Soporte escrito" : "Written support"}</button>
+              <button type="button" onClick={() => { setShowCases(false); setSupportOpen(true); }} className="text-xs rounded-full border border-slate-200 dark:border-slate-700 px-3 py-1.5 hover:border-sky-500 flex items-center gap-1"><LifeBuoy className="w-3.5 h-3.5" /> {isSpanish ? "Soporte escrito" : "Written support"}</button>
+              <button type="button" onClick={() => { setSupportOpen(false); setShowCases(true); loadSupportCases(); }} className="text-xs rounded-full border border-slate-200 dark:border-slate-700 px-3 py-1.5 hover:border-sky-500 flex items-center gap-1"><ClipboardList className="w-3.5 h-3.5" /> {isSpanish ? "Mis solicitudes" : "My requests"}</button>
             </div>
           )}
 
-          {supportOpen ? (
+          {showCases ? (
+            <div className="p-3 border-t border-slate-200 dark:border-slate-700 space-y-3 max-h-[34vh] overflow-y-auto">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-sm font-bold">{isSpanish ? "Mis solicitudes de soporte" : "My support requests"}</div>
+                <button type="button" onClick={loadSupportCases} disabled={loadingCases} className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50" aria-label={isSpanish ? "Actualizar solicitudes" : "Refresh requests"}><RefreshCw className={"w-4 h-4 " + (loadingCases ? "animate-spin" : "")} /></button>
+              </div>
+              {loadingCases && <div className="text-xs text-slate-500">{isSpanish ? "Cargando..." : "Loading..."}</div>}
+              {casesError && <div role="alert" className="text-xs text-red-600">{casesError}</div>}
+              {!loadingCases && !casesError && supportCases.length === 0 && (
+                <div className="text-xs text-slate-500">{isSpanish ? "Todavía no has enviado solicitudes de soporte." : "You haven’t submitted any support requests yet."}</div>
+              )}
+              {supportCases.map((item) => (
+                <article key={item.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 bg-white dark:bg-slate-900 space-y-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="text-sm font-semibold text-slate-800 dark:text-slate-100 break-words">{item.subject}</div>
+                    <span className="shrink-0 text-[10px] rounded-full px-2 py-1 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">{caseStatusLabel(item.status)}</span>
+                  </div>
+                  <div className="text-[10px] text-slate-500">{isSpanish ? "Caso" : "Case"}: {item.id} {item.created_at ? "· " + formatCaseDate(item.created_at) : ""}</div>
+                  {item.description && <p className="text-xs text-slate-600 dark:text-slate-300 whitespace-pre-wrap">{item.description}</p>}
+                  {item.resolution_summary && <p className="text-xs text-slate-700 dark:text-slate-200 border-t border-slate-100 dark:border-slate-800 pt-2">{isSpanish ? "Actualización" : "Update"}: {item.resolution_summary}</p>}
+                  {item.review_requested && <div className="text-[10px] text-sky-700 dark:text-sky-300">{isSpanish ? "Revisión humana solicitada" : "Human review requested"}</div>}
+                </article>
+              ))}
+              <button type="button" onClick={() => setShowCases(false)} className="w-full text-sm rounded-xl border border-slate-200 dark:border-slate-700 py-2">{isSpanish ? "Volver al chat" : "Back to chat"}</button>
+            </div>
+          ) : supportOpen ? (
             <form onSubmit={createSupportCase} className="p-3 space-y-2 border-t border-slate-200 dark:border-slate-700">
               <div className="flex items-center justify-between">
                 <div className="text-sm font-bold">{isSpanish ? "Crear solicitud de soporte" : "Create a support request"}</div>
