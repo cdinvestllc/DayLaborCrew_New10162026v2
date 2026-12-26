@@ -32,8 +32,10 @@ export default function AuthCallback() {
         window.history.replaceState(null, "", window.location.pathname);
         updateUser(userData);
 
-        // Route based on role
-        if (userData.role === "crew") navigate("/crew/dashboard", { replace: true });
+        // New or incomplete Google profiles must choose at least one catalog service first.
+        if (userData.service_selection_required) {
+          navigate("/profile?complete=services", { replace: true });
+        } else if (userData.role === "crew") navigate("/crew/dashboard", { replace: true });
         else if (userData.role === "contractor") navigate("/contractor/dashboard", { replace: true });
         else if (["admin", "super_admin"].includes(userData.role)) navigate("/admin/dashboard", { replace: true });
         else navigate("/auth", { replace: true });
