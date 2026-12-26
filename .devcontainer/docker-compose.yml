@@ -1,0 +1,45 @@
+services:
+  workspace:
+    build:
+      context: ..
+      dockerfile: .devcontainer/Dockerfile
+    command: sleep infinity
+    working_dir: /workspaces/DayLaborCrew
+    volumes:
+      - ..:/workspaces/DayLaborCrew:cached
+    environment:
+      MONGO_URL: mongodb://mongo:27017/daylaborcrew_dev?replicaSet=rs0
+      DB_NAME: daylaborcrew_dev
+      JWT_EXPIRE_HOURS: "1"
+      TRUSTED_PROXY_HOPS: "0"
+      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      EMERGENT_LLM_KEY: ""
+      VERIFIED_BADGE_SALES_ENABLED: "false"
+      VERIFIED_BADGE_IDENTITY_REVIEW_ENABLED: "false"
+      STRIPE_API_KEY: ""
+      STRIPE_WEBHOOK_SECRET: ""
+      PAYPAL_CLIENT_ID: ""
+      PAYPAL_CLIENT_SECRET: ""
+      SQUARE_ACCESS_TOKEN: ""
+      VAPID_PRIVATE_KEY: ""
+    depends_on:
+      mongo:
+        condition: service_healthy
+    mem_limit: 10g
+    cpus: 3
+
+  mongo:
+    image: mongo:7.0
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand({ ping: 1 }).ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    volumes:
+      - daylaborcrew-mongo-dev:/data/db
+    mem_limit: 3g
+    cpus: 0.75
+
+volumes:
+  daylaborcrew-mongo-dev:
