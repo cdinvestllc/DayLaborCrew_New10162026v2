@@ -337,7 +337,7 @@ function LeafletFallbackMap({
       {ready && (
         <>
           <div className="absolute left-3 top-3 z-[500] max-w-[86%] rounded-md bg-white/95 px-2 py-1 text-[11px] leading-relaxed text-slate-700 shadow dark:bg-slate-900/95 dark:text-slate-200" data-testid="map-status" aria-live="polite">
-            {basemapError ? `Street tiles unavailable: ${basemapError}` : basemapReady ? "Street map loaded" : "Loading street tiles"}
+            {fallbackReason ? `Leaflet controls active after: ${fallbackReason}` : basemapError ? `Street tiles unavailable: ${basemapError}` : basemapReady ? "Street map loaded" : "Loading street tiles"}
             {" · "}{markerStats.jobs} job pins · {markerStats.crew} crew pins
             {markerStats.unlocatedJobs > 0 ? ` · ${markerStats.unlocatedJobs} jobs missing coordinates` : ""}
           </div>
