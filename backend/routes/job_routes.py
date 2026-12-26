@@ -682,8 +682,10 @@ async def _run_ai_match(job: dict) -> int:
         from utils.ai_utils import ai_match_crew_for_job
         crew = await db.users.find(
             {"role": "crew", "is_active": True, "availability": True},
-            {"_id": 0, "id": 1, "name": 1, "trade": 1, "skills": 1, "rating": 1, "location": 1, "lat": 1, "lng": 1,
-             "availability": 1, "is_active": 1, "jobs_completed": 1, "transportation": 1}
+            {"_id": 0, "id": 1, "name": 1, "trade": 1, "service_ids": 1, "skills": 1,
+             "rating": 1, "location": 1, "lat": 1, "lng": 1, "availability": 1,
+             "is_active": 1, "jobs_completed": 1, "transportation": 1,
+             "certifications": 1, "is_verified_worker": 1}
         ).to_list(300)
 
         if not crew:
