@@ -13,7 +13,7 @@ import logging
 import csv
 import json
 import io
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from fastapi.responses import StreamingResponse
 
 router = APIRouter()
@@ -1168,7 +1168,7 @@ async def review_verified_worker(user_id: str, request: Request, admin: dict = D
         update_fields = {
             "is_verified_worker": True,
             "verified_worker_at": now.isoformat(),
-            "verified_worker_expires_at": (now + __import__("datetime").timedelta(days=365)).isoformat(),
+            "verified_worker_expires_at": (now + timedelta(days=365)).isoformat(),
             "verification_application_status": "approved",
             "verification_reviewed_at": now.isoformat(),
             "verification_reviewed_by": admin["id"],
