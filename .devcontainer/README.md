@@ -29,7 +29,10 @@ Use Terminal, then Run Task:
 - A random development-only JWT_SECRET_KEY is stored under the Codespace home directory, outside the repository.
 - Stripe, PayPal, Square and VAPID credentials are unset. Verified Badge checkout and review are disabled.
 - Do not paste production secrets into Codespaces settings, files or terminals.
-- The backend imports the private emergentintegrations==0.1.0 SDK. Setup attempts its installation but does not fabricate a replacement if the private package is unavailable. An approved vendor distribution is required for full backend startup if public PyPI cannot supply it.
+- AI providers are optional at backend startup. Job matching always has a deterministic rules-based fallback.
+- Groq is supported through the existing pinned OpenAI Python client and Groq's OpenAI-compatible endpoint; no extra SDK install is required. In Codespaces, add `GROQ_API_KEY` under the repository or Codespaces secrets settings. Never place the key in a committed file or paste it into chat.
+- `AI_PROVIDER=auto` (default) prefers Groq when `GROQ_API_KEY` is present and otherwise uses the existing Emergent provider when its private SDK and key are available. Set `AI_PROVIDER=groq`, `emergent`, or `none` to select explicitly. `GROQ_MODEL` can override the default `llama-3.3-70b-versatile` model.
+- Setup still attempts the approved Emergent SDK install for compatibility. If it is unavailable, the backend can start; Groq can provide AI features or the app can run with rules-based matching.
 
 ## Resources
 
