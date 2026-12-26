@@ -8,6 +8,7 @@ const API = `${import.meta.env.REACT_APP_BACKEND_URL}/api`;
 
 const TYPE_ICON = {
   job_match: { icon: Zap, color: "text-blue-500", bg: "bg-blue-50 dark:bg-blue-950" },
+  job_application: { icon: Briefcase, color: "text-emerald-600", bg: "bg-emerald-50 dark:bg-emerald-950" },
   job_invite: { icon: Mail, color: "text-purple-500", bg: "bg-purple-50 dark:bg-purple-950" },
   job_cancelled: { icon: X, color: "text-red-500", bg: "bg-red-50 dark:bg-red-950" },
   job_suspended: { icon: Briefcase, color: "text-amber-500", bg: "bg-amber-50 dark:bg-amber-950" },
@@ -123,6 +124,10 @@ export default function NotificationBell() {
     } else if (n.type === "marketplace_message" && n.thread_id) {
       setOpen(false);
       navigate("/messages?thread=" + encodeURIComponent(n.thread_id));
+    }
+    else if (n.type === "job_application" && n.applicant_id && n.job_id) {
+      setOpen(false);
+      navigate("/messages?to=" + encodeURIComponent(n.applicant_id) + "&job_id=" + encodeURIComponent(n.job_id));
     }
   };
 
