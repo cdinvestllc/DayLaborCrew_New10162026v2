@@ -53,6 +53,7 @@ from routes.public_routes import router as public_router
 from routes.advertiser_routes import router as advertiser_router
 from routes.ai_operations_routes import router as ai_operations_router
 from routes.conversation_routes import router as conversation_router
+from routes.wallet_routes import router as wallet_router
 
 # Register routes
 api_router.include_router(auth_router, prefix="/auth", tags=["auth"])
@@ -64,6 +65,7 @@ api_router.include_router(public_router, prefix="/public", tags=["public"])
 api_router.include_router(advertiser_router, prefix="/advertisers", tags=["advertisers"])
 api_router.include_router(ai_operations_router, prefix="/ai", tags=["AI operations"])
 api_router.include_router(conversation_router, prefix="/messages", tags=["Marketplace messaging"])
+api_router.include_router(wallet_router, prefix="/wallet", tags=["Wallet"])
 api_router.include_router(ws_router)
 
 @api_router.get("/")
@@ -181,6 +183,9 @@ async def startup_event():
         await db.ratings.create_index([("job_id", 1), ("rater_id", 1), ("rated_id", 1)], unique=True)
         await db.referrals.create_index("referred_id", unique=True)
         await db.contact_unlocks.create_index([("buyer_id", 1), ("target_id", 1)], unique=True)
+        from utils.wallet import ensure_wallet_indexes
+        await ensure_wallet_indexes()
+        await db.job_applications.create_index([("job_id", 1), ("crew_id", 1)], unique=True)
         await db.guest_jobs.create_index("session_id")
         await db.payment_transactions.create_index("session_id")
     except Exception as e:
