@@ -134,6 +134,7 @@ async def ensure_service_catalog() -> None:
     """Seed one canonical catalog and migrate references from the old trade lists."""
     await db.service_catalog.create_index("slug", unique=True)
     await db.service_catalog.create_index("service_number", unique=True)
+    await db.service_catalog.create_index("service_code", unique=True)
     await db.service_catalog.create_index([("is_active", 1), ("category", 1), ("sort_order", 1), ("name", 1)])
 
     existing_numbers = await db.service_catalog.find({}, {"service_number": 1, "_id": 0}).to_list(10000)
