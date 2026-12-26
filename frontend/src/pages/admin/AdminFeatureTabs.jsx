@@ -1442,11 +1442,14 @@ function VerifiedContractorsAdminSection() {
   };
 
   const grantVerified = async (userId) => {
+    const target = contractors.find(c => c.id === userId);
+    const isApplication = target?.verification_application_status === "pending_review";
+    if (isApplication && !window.confirm("Confirm that you reviewed the applicant account, contact details, profile completeness and work evidence. Payment alone is not a qualification. Do not claim identity verification until the approved identity process is enabled.")) return;
     try {
-      await axios.put(`${API}/admin/verified-contractors/${userId}`, { is_verified_contractor: true });
-      setContractors(cs => cs.map(c => c.id === userId ? { ...c, is_verified_contractor: true } : c));
+      await axios.put(`${API}/admin/verified-contractors/${userId}`, { is_verified_contractor: true, review_attestation: isApplication });
+      setContractors(cs => cs.map(c => c.id === userId ? { ...c, is_verified_contractor: true, verification_application_status: isApplication ? "approved" : c.verification_application_status } : c));
       toast.success("Verified status granted!");
-    } catch { toast.error("Failed"); }
+    } catch (e) { toast.error(e?.response?.data?.detail || "Failed"); }
   };
 
   const reviewWorker = async (worker, approve) => {
@@ -1615,7 +1618,7 @@ function VerifiedContractorsAdminSection() {
                     <td className="py-2.5 text-slate-500">{c.location?.city ? `${c.location.city}, ${c.location.state}` : "—"}</td>
                     <td className="py-2.5">
                       <span className={`px-2 py-1 rounded-full text-xs font-bold ${c.is_verified_contractor ? "bg-green-100 text-green-700" : "bg-slate-100 text-slate-500"}`}>
-                        {c.is_verified_contractor ? "Verified" : "Not Verified"}
+                        {c.is_verified_contractor ? "Verified" : c.verification_application_status === "pending_review" ? "Pending Review" : "Not Verified"}
                       </span>
                       {c.verified_revoke_note && (
                         <p className="text-xs text-red-400 mt-0.5 max-w-[180px] truncate" title={c.verified_revoke_note}>
