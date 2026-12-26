@@ -566,3 +566,12 @@ def test_checkout_origin_fails_closed_when_no_trusted_origins_exist(monkeypatch)
         payments._origin(None, {"origin_url": "https://attacker.example"})
     assert exc.value.status_code == 503
 
+
+
+def test_verified_badge_payment_only_submits_application_for_review():
+    update = payments._verification_application_update("cs_test_verified_123", "2026-12-26T00:00:00+00:00")
+    assert update["verification_application_status"] == "pending_review"
+    assert update["verification_payment_status"] == "paid"
+    assert update["verification_payment_session_id"] == "cs_test_verified_123"
+    assert "is_verified_worker" not in update
+    assert "is_verified_contractor" not in update
