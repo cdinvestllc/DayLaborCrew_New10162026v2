@@ -100,17 +100,17 @@ export default function GuestJobPage() {
               ))}
             </div>
           </section>
-                    <Field label="Job title *"><input required minLength={3} className={field} value={form.title} onChange={set("title")} data-testid="guest-title" /></Field>
-          <Field label="Description *"><textarea required minLength={20} rows={4} className={field} value={form.description} onChange={set("description")} data-testid="guest-description" /></Field>
+                    <Field label={t("What do you need help with? *")}><input required minLength={3} className={field} value={form.title} onChange={set("title")} data-testid="guest-title" /></Field>
+          <Field label={t("Tell us what needs to be done *")}><textarea required minLength={20} rows={4} className={field} value={form.description} onChange={set("description")} data-testid="guest-description" /></Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Trade *"><select required className={field} value={form.trade} onChange={set("trade")} data-testid="guest-trade">
-              <option value="">Select trade</option>{TRADES.map(t => <option key={t} value={t.toLowerCase()}>{t}</option>)}</select></Field>
-            <Field label="Crew needed *"><input required type="number" min="1" max="20" className={field} value={form.crew_needed} onChange={set("crew_needed")} data-testid="guest-crew-needed" /></Field>
-            <Field label="Start *"><input required type="datetime-local" className={field} value={form.start_time} onChange={set("start_time")} data-testid="guest-start" /></Field>
-            <Field label="End"><input type="datetime-local" min={form.start_time} className={field} value={form.end_time} onChange={set("end_time")} data-testid="guest-end" /></Field>
-            <Field label="Pay rate ($/hr) *"><input required type="number" min="1" step="0.5" className={field} value={form.pay_rate} onChange={set("pay_rate")} data-testid="guest-pay" /></Field>
+            <Field label={t("Category of help *")}><select required className={field} value={form.trade} onChange={set("trade")} data-testid="guest-trade">
+              <option value="">{t("Choose a category")}</option>{TRADES.map(t => <option key={t} value={t.toLowerCase()}>{t}</option>)}</select></Field>
+            <Field label={t("How many people do you need? *")}><input required type="number" min="1" max="20" className={field} value={form.crew_needed} onChange={set("crew_needed")} data-testid="guest-crew-needed" /></Field>
+            <Field label={t("When do you need help? *")}><input required type="datetime-local" className={field} value={form.start_time} onChange={set("start_time")} data-testid="guest-start" /></Field>
+            <Field label={t("When should the work end? (optional)")}><input type="datetime-local" min={form.start_time} className={field} value={form.end_time} onChange={set("end_time")} data-testid="guest-end" /></Field>
+            <Field label={t("Pay per hour ($) *")}><input required type="number" min="1" step="0.5" className={field} value={form.pay_rate} onChange={set("pay_rate")} data-testid="guest-pay" /></Field>
           </div>
-          <Field label="Job address *">
+          <Field label={t("Where is the help needed? *")}>
             <AddressAutocomplete required value={form.address} testId="guest-address"
               onChange={v => setForm(f => ({ ...f, address: v, lat: null, lng: null }))}
               onSelect={({ address, lat, lng, city, state }) => setForm(f => ({ ...f, address, lat, lng, city, state }))} />
