@@ -1,4 +1,5 @@
 import os
+import re
 from fastapi import APIRouter, HTTPException, Depends, Query, Request
 from database import db
 from auth import get_current_user, bump_token_version, log_security_event
@@ -132,10 +133,17 @@ async def list_users(
     if role:
         query["role"] = role
     if search:
-        query["$or"] = [
-            {"name": {"$regex": search, "$options": "i"}},
-            {"email": {"$regex": search, "$options": "i"}}
-        ]
+        # Search private contact fields only through this administrator-only endpoint.
+        # Escape regex metacharacters so a search term cannot inject an expensive pattern.
+        term = re.escape(search.strip())[:120]
+        if term:
+            query["$or"] = [
+                {"name": {"$regex": term, "$options": "i"}},
+                {"display_name": {"$regex": term, "$options": "i"}},
+                {"username": {"$regex": term, "$options": "i"}},
+                {"email": {"$regex": term, "$options": "i"}},
+                {"phone": {"$regex": term, "$options": "i"}},
+            ]
     if status == "active":
         query["is_active"] = True
     elif status == "suspended":
@@ -148,6 +156,8 @@ async def list_users(
         else:
             query["role"] = {"$ne": "super_admin"}
 
+    page = max(1, page)
+    limit = min(max(1, limit), 100)
     skip = (page - 1) * limit
     users = await db.users.find(query, {"_id": 0, "password_hash": 0}).skip(skip).limit(limit).to_list(limit)
     total = await db.users.count_documents(query)
