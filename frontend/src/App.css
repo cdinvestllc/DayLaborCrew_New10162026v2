@@ -256,3 +256,260 @@ body.ui-modern section.relative.min-h-screen a[class*="border"] {
 @media (max-width: 767px) {
   body.ui-modern section.relative.min-h-screen::after { width: 24%; opacity: .45; }
 }
+
+
+/* DayLaborCrew site-wide design refresh — approved brand palette and responsive surfaces. */
+:root {
+  --dlc-navy: #050A30;
+  --dlc-navy-raised: #101B42;
+  --dlc-blue: #0000FF;
+  --dlc-blue-deep: #0000CC;
+  --dlc-sky: #7EC8E3;
+  --dlc-yellow: #EED202;
+  --dlc-light: #F5F7FB;
+  --dlc-surface: #FFFFFF;
+  --dlc-border: #DFE6F0;
+  --dlc-muted: #64748B;
+  --dlc-shadow: 0 12px 34px rgba(5, 10, 48, .08);
+}
+
+/* The modern skin is the development default; the Classic skin remains untouched. */
+body.ui-modern {
+  min-width: 320px;
+  background: var(--dlc-light);
+  color: var(--dlc-navy);
+  font-family: "Inter", sans-serif;
+}
+body.ui-modern #root {
+  width: 100%;
+  min-height: 100vh;
+  overflow-x: clip;
+}
+body.ui-modern h1,
+body.ui-modern h2,
+body.ui-modern h3,
+body.ui-modern h4,
+body.ui-modern h5,
+body.ui-modern h6 {
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+  letter-spacing: -.025em;
+}
+html.dark body.ui-modern {
+  background: var(--dlc-navy);
+  color: #F8FAFC;
+}
+
+/* Brand surfaces, readable contrast and consistent elevation. */
+body.ui-modern .card {
+  min-width: 0;
+  background: var(--dlc-surface);
+  color: var(--dlc-navy);
+  border: 1px solid var(--dlc-border);
+  border-radius: 18px;
+  box-shadow: var(--dlc-shadow);
+}
+html.dark body.ui-modern .card {
+  background: var(--dlc-navy-raised);
+  color: #F8FAFC;
+  border-color: rgba(126, 200, 227, .2);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .2);
+}
+body.ui-modern nav {
+  background: rgba(5, 10, 48, .97) !important;
+  border-bottom: 1px solid rgba(126, 200, 227, .2);
+  box-shadow: 0 10px 28px rgba(5, 10, 48, .18);
+  backdrop-filter: blur(16px);
+}
+body.ui-modern button,
+body.ui-modern a,
+body.ui-modern input,
+body.ui-modern select,
+body.ui-modern textarea {
+  transition: background-color .18s ease, color .18s ease, border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+body.ui-modern button[class*="bg-[#0000FF]"],
+body.ui-modern a[class*="bg-[#0000FF]"],
+body.ui-modern .app-btn-primary {
+  background: var(--dlc-blue) !important;
+  color: #FFFFFF !important;
+  border: 1px solid var(--dlc-blue) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 7px 18px rgba(0, 0, 255, .16);
+}
+body.ui-modern button[class*="bg-[#0000FF]"]:hover,
+body.ui-modern a[class*="bg-[#0000FF]"]:hover,
+body.ui-modern .app-btn-primary:hover {
+  background: var(--dlc-blue-deep) !important;
+  border-color: var(--dlc-blue-deep) !important;
+  transform: translateY(-1px);
+}
+body.ui-modern [class*="text-[#050A30]"] { color: var(--dlc-navy) !important; }
+body.ui-modern [class*="text-[#0000FF]"] { color: var(--dlc-blue) !important; }
+body.ui-modern [class*="text-[#7EC8E3]"] { color: var(--dlc-sky) !important; }
+body.ui-modern [class*="border-[#7EC8E3]"] { border-color: rgba(126, 200, 227, .6) !important; }
+body.ui-modern [class*="bg-[#050A30]"] { background-color: var(--dlc-navy) !important; }
+body.ui-modern [class*="bg-[#000C66]"] { background-color: #0D174A !important; }
+body.ui-modern .rounded-lg { border-radius: 12px; }
+body.ui-modern .rounded-xl { border-radius: 16px; }
+body.ui-modern .rounded-2xl { border-radius: 20px; }
+body.ui-modern .shadow-lg { box-shadow: var(--dlc-shadow); }
+body.ui-modern input,
+body.ui-modern select,
+body.ui-modern textarea {
+  max-width: 100%;
+  color: inherit;
+  border-color: var(--dlc-border);
+  border-radius: 12px;
+}
+body.ui-modern input:focus,
+body.ui-modern select:focus,
+body.ui-modern textarea:focus,
+body.ui-modern button:focus-visible,
+body.ui-modern a:focus-visible {
+  outline: 3px solid rgba(126, 200, 227, .55);
+  outline-offset: 2px;
+  border-color: var(--dlc-blue);
+  box-shadow: 0 0 0 3px rgba(0, 0, 255, .1);
+}
+html.dark body.ui-modern input,
+html.dark body.ui-modern select,
+html.dark body.ui-modern textarea {
+  background-color: #0C1739;
+  color: #F8FAFC;
+  border-color: rgba(126, 200, 227, .24);
+}
+html.dark body.ui-modern [class*="bg-slate-50"],
+html.dark body.ui-modern [class~="bg-white"] {
+  background-color: #0E1A3D !important;
+}
+html.dark body.ui-modern [class*="border-slate-200"],
+html.dark body.ui-modern [class*="border-slate-300"] {
+  border-color: rgba(126, 200, 227, .18) !important;
+}
+html.dark body.ui-modern [class*="text-[#050A30]"],
+html.dark body.ui-modern [class*="text-slate-700"],
+html.dark body.ui-modern [class*="text-slate-800"] {
+  color: #F4F7FC !important;
+}
+html:not(.dark) body.ui-modern [class*="text-[#050A30]"] { color: var(--dlc-navy) !important; }
+
+/* Site-wide overflow protection: nested grids and dashboards must shrink before clipping. */
+body.ui-modern * { min-width: 0; }
+body.ui-modern .grid > *,
+body.ui-modern .flex.flex-wrap,
+body.ui-modern .card,
+body.ui-modern main,
+body.ui-modern section {
+  min-width: 0;
+}
+body.ui-modern .overflow-x-auto {
+  max-width: 100%;
+  overscroll-behavior-x: contain;
+}
+body.ui-modern .overflow-x-auto table {
+  min-width: 620px;
+}
+body.ui-modern select,
+body.ui-modern input,
+body.ui-modern textarea {
+  flex-shrink: 1;
+}
+body.ui-modern .leaflet-container,
+body.ui-modern .maplibregl-map {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 320px;
+  font-family: "Inter", sans-serif;
+}
+body.ui-modern .leaflet-popup-content-wrapper,
+body.ui-modern .maplibregl-popup-content {
+  border-radius: 12px;
+  box-shadow: 0 12px 28px rgba(5, 10, 48, .2);
+}
+
+/* The filter bar is allowed to use its own rows without widening the dashboard. */
+body.ui-modern [data-testid="state-select"],
+body.ui-modern [data-testid="distance-filter"],
+body.ui-modern [data-testid="radius-select"],
+body.ui-modern [data-testid="use-my-location-btn"],
+body.ui-modern [data-testid="refresh-btn"] {
+  max-width: 100%;
+}
+body.ui-modern [data-testid^="filter-trade-"] {
+  max-width: 100%;
+  white-space: nowrap;
+}
+body.ui-modern [data-testid^="filter-trade-"][class*="bg-[#050A30]"] {
+  box-shadow: inset 0 -3px 0 var(--dlc-yellow);
+}
+
+/* Safety yellow is an accent for selected states, progress and short callouts—not every CTA. */
+body.ui-modern .badge-emergency,
+body.ui-modern [data-testid*="verified-application-pending"] {
+  border-color: rgba(238, 210, 2, .45);
+}
+body.ui-modern .badge-fulfilled {
+  background: #FFF8CC;
+  color: #6B5600;
+}
+html.dark body.ui-modern .badge-fulfilled {
+  background: rgba(238, 210, 2, .16);
+  color: #FFE76B;
+}
+
+/* Cinematic hero retains the previously requested full-bleed image treatment. */
+body.ui-modern section.relative.min-h-screen h1 span {
+  color: var(--dlc-yellow) !important;
+  text-shadow: 0 0 28px rgba(238, 210, 2, .16);
+}
+
+/* Compact layouts at tablet and phone widths; controls wrap rather than leaving the viewport. */
+@media (max-width: 1023px) {
+  body.ui-modern .max-w-7xl,
+  body.ui-modern .max-w-\[1400px\] {
+    max-width: 100%;
+  }
+  body.ui-modern [class*="lg:grid-cols-"] {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  body.ui-modern [class*="lg:col-span-"] {
+    grid-column: auto / span 1 !important;
+  }
+  body.ui-modern .leaflet-container,
+  body.ui-modern .maplibregl-map {
+    min-height: 360px;
+  }
+}
+@media (max-width: 767px) {
+  body.ui-modern .card { border-radius: 15px; }
+  body.ui-modern nav .max-w-7xl {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  body.ui-modern [data-testid="availability-toggle"],
+  body.ui-modern [data-testid="transport-btn"],
+  body.ui-modern [data-testid="smart-match-btn"] {
+    min-height: 40px;
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  body.ui-modern [data-testid^="filter-trade-"] {
+    padding: 8px 11px;
+    font-size: 12px;
+  }
+  body.ui-modern .leaflet-container,
+  body.ui-modern .maplibregl-map {
+    min-height: 320px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.ui-modern *,
+  body.ui-modern *::before,
+  body.ui-modern *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
+}
