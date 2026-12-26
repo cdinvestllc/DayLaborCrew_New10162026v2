@@ -29,6 +29,15 @@ def _profile_pair_allowed(viewer_role: str, target_role: str) -> bool:
         viewer_role == "contractor" and target_role == "crew"
     )
 
+async def _marketplace_message_notifications_enabled(user_id: str) -> bool:
+    """Respect per-user message-alert preferences without affecting inbox access."""
+    user = await db.users.find_one(
+        {"id": user_id}, {"_id": 0, "preferences.notify.marketplaceMessages": 1}
+    )
+    preferences = (user or {}).get("preferences") or {}
+    notify = preferences.get("notify") or {}
+    return notify.get("marketplaceMessages", True) is not False
+
 
 async def _conversation_view(doc: dict, viewer: dict, include_profile: bool = False) -> dict:
     other_id = doc.get("recipient_id") if doc.get("sender_id") == viewer["id"] else doc.get("sender_id")
@@ -159,11 +168,13 @@ async def start_conversation(data: ConversationStart, current_user: dict = Depen
         }
         await db.marketplace_conversations.insert_one(doc)
 
-    await db.notifications.insert_one({
-        "id": str(uuid.uuid4()), "user_id": recipient["id"], "type": "marketplace_message",
-        "title": f"New message: {data.subject.strip()}", "message": data.body.strip()[:100],
-        "thread_id": thread_id, "read": False, "created_at": now,
-    })
+    if await _marketplace_message_notifications_enabled(recipient["id"]):
+        await db.notifications.insert_one({
+            "id": str(uuid.uuid4()), "user_id": recipient["id"], "type": "marketplace_message",
+            "category": "marketplaceMessages",
+            "title": f"New message: {data.subject.strip()}", "message": data.body.strip()[:100],
+            "thread_id": thread_id, "read": False, "created_at": now,
+        })
     try:
         from routes.ws_routes import manager
         await manager.send_to_user(recipient["id"], {"type": "marketplace_message", "thread_id": thread_id, "subject": data.subject.strip()})
@@ -234,11 +245,13 @@ async def reply_conversation(thread_id: str, data: ConversationReply, current_us
         {"thread_id": thread_id},
         {"$push": {"replies": reply}, "$set": {"updated_at": now, "read_by": read_by}},
     )
-    await db.notifications.insert_one({
-        "id": str(uuid.uuid4()), "user_id": other_id, "type": "marketplace_message",
-        "title": f"Reply: {doc.get('subject', 'Message')}", "message": data.body.strip()[:100],
-        "thread_id": thread_id, "read": False, "created_at": now,
-    })
+    if await _marketplace_message_notifications_enabled(other_id):
+        await db.notifications.insert_one({
+            "id": str(uuid.uuid4()), "user_id": other_id, "type": "marketplace_message",
+            "category": "marketplaceMessages",
+            "title": f"Reply: {doc.get('subject', 'Message')}", "message": data.body.strip()[:100],
+            "thread_id": thread_id, "read": False, "created_at": now,
+        })
     try:
         from routes.ws_routes import manager
         await manager.send_to_user(other_id, {"type": "marketplace_message", "thread_id": thread_id, "subject": doc.get("subject", "Message")})
