@@ -148,6 +148,7 @@ export default function PublicProfilePage() {
                       data-testid="public-verified-badge">
                       <ShieldCheck className="w-3.5 h-3.5" /> DayLaborCrew Verified
                     </span>
+                    <p className="text-[11px] text-slate-500 mt-1">Account and profile review only — not a background check.</p>
                   )}
 
                 </div>
