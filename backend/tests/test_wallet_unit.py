@@ -66,7 +66,10 @@ def test_worker_application_debits_exactly_250_cents(monkeypatch):
     wallet, accounts, ledger = fake_wallet(monkeypatch, 1000)
     jobs = Collection([{"id": "job-1", "status": "open", "contractor_id": "client", "wallet_post_paid": True}])
     applications = Collection()
-    monkeypatch.setattr(wallet_routes, "db", types.SimpleNamespace(jobs=jobs, job_applications=applications))
+    notifications = Collection()
+    monkeypatch.setattr(wallet_routes, "db", types.SimpleNamespace(
+        jobs=jobs, job_applications=applications, notifications=notifications,
+    ))
     async def debit(*args, **kwargs):
         return await wallet.debit_wallet(*args, **kwargs)
     monkeypatch.setattr(wallet_routes, "debit_wallet", debit)
@@ -75,6 +78,8 @@ def test_worker_application_debits_exactly_250_cents(monkeypatch):
     assert accounts.docs[0]["balance_cents"] == 750
     assert ledger.docs[0]["amount_cents"] == 250
     assert applications.docs[0]["payment_ledger_id"] == ledger.docs[0]["id"]
+    assert notifications.docs[0]["type"] == "job_application"
+    assert notifications.docs[0]["user_id"] == "client"
 
 def test_insufficient_wallet_balance_declines_without_negative_balance(monkeypatch):
     wallet, accounts, ledger = fake_wallet(monkeypatch, 100)
