@@ -2,6 +2,7 @@ import resend
 import asyncio
 import os
 import logging
+import html
 
 logger = logging.getLogger(__name__)
 
@@ -158,6 +159,22 @@ async def send_verified_contractor_email(email: str, name: str, company_name: st
     """
     await send_email(email, "You Are a Verified Contractor — TheDayLaborers", html)
 
+
+async def send_verification_application_received_email(email: str, name: str, fee: float, application_type: str):
+    safe_name = html.escape(name or "there")
+    role_label = "Worker / Subcontractor" if application_type == "verified_worker" else "Contractor"
+    html_body = f"""
+    <div style="font-family:Inter,sans-serif;max-width:600px;margin:0 auto;background:#050A30;padding:36px;border-radius:12px">
+      <h1 style="color:#7EC8E3;font-size:24px">Your Verified Badge application was received</h1>
+      <p style="color:#fff">Hi {safe_name},</p>
+      <p style="color:#ccc;line-height:1.6">We received your paid {role_label} Verified Badge application. Your application is now awaiting review by DayLaborCrew.</p>
+      <p style="color:#ccc;line-height:1.6"><strong style="color:#7EC8E3">Your badge is not active yet.</strong> Payment does not guarantee approval. We will notify you after the review is complete.</p>
+      <p style="color:#ccc;line-height:1.6">This badge represents an account and profile review. It is separate from a background check and does not guarantee work quality or safety.</p>
+      <p style="color:#ccc">Application fee paid: <strong style="color:#FFD700">${fee:.2f}</strong> for a 12-month term after approval.</p>
+      <p style="color:#7EC8E3;font-size:12px;margin-top:28px">DayLaborCrew Support</p>
+    </div>
+    """
+    await send_email(email, "Verified Badge application received — DayLaborCrew", html_body)
 
 async def send_revoke_verified_email(email: str, name: str, company_name: str, note: str = ""):
     html = f"""
