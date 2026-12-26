@@ -62,7 +62,12 @@ class ProfileUpdate(BaseModel):
     city: Optional[str] = None
     state: Optional[str] = None
     portfolio: Optional[List[str]] = None
-    certifications: Optional[List[Certification]] = Field(None, max_length=20)\n    website: Optional[str] = Field(None, max_length=250)\n    years_in_business: Optional[int] = Field(None, ge=0, le=100)\n    employee_count: Optional[int] = Field(None, ge=1, le=10000)\n    pricing_info: Optional[str] = Field(None, max_length=1000)\n    service_qa: Optional[str] = Field(None, max_length=3000)
+    certifications: Optional[List[Certification]] = Field(None, max_length=20)
+    website: Optional[str] = Field(None, max_length=250)
+    years_in_business: Optional[int] = Field(None, ge=0, le=100)
+    employee_count: Optional[int] = Field(None, ge=1, le=10000)
+    pricing_info: Optional[str] = Field(None, max_length=1000)
+    service_qa: Optional[str] = Field(None, max_length=3000)
 
 
 class LocationUpdate(BaseModel):
