@@ -982,6 +982,7 @@ from auth import limiter  # noqa: E402
 class GuestJobRequest(BaseModel):
     title: str = Field(..., min_length=3, max_length=120)
     description: str = Field(..., min_length=20, max_length=4000)
+    task_type: str = Field("short_shift", pattern="^(one_time_task|short_shift|temporary_crew_assistance)$")
     trade: str = Field(..., min_length=1, max_length=60)
     crew_needed: int = Field(..., ge=1, le=20)
     start_time: str = Field(..., min_length=8, max_length=40)
@@ -1061,7 +1062,7 @@ async def guest_job_status(session_id: str, request: Request):
     job_doc = {
         "id": job_id, "contractor_id": f"guest:{guest['id']}", "contractor_name": claimed["contact"]["name"],
         "contractor_photo": None, "is_guest_post": True, "guest_job_id": guest["id"],
-        "title": job["title"], "description": job["description"], "trade": job["trade"],
+        "title": job["title"], "description": job["description"], "task_type": job.get("task_type", "short_shift"), "trade": job["trade"],
         "crew_needed": job["crew_needed"], "crew_accepted": [], "start_time": job["start_time"],
         "end_time": job.get("end_time"), "pay_rate": job["pay_rate"], "location": claimed["location"],
         "status": "open", "is_emergency": False, "created_at": claimed.get("created_at", now_str()),
