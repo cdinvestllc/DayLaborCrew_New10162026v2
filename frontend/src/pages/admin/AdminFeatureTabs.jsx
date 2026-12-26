@@ -1539,6 +1539,9 @@ function VerifiedContractorsAdminSection() {
       {/* CMS Settings */}
       <div className="card p-6 max-w-xl">
         <h3 className="font-bold text-[#050A30] dark:text-white text-lg mb-4" style={{ fontFamily: "Manrope, sans-serif" }}>Verified Contractors Page</h3>
+        <div className={`rounded-lg p-3 mb-4 text-xs font-semibold ${feeSettings.sales_enabled && feeSettings.identity_review_enabled ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`} data-testid="verified-badge-release-gates">
+          {feeSettings.sales_enabled && feeSettings.identity_review_enabled ? "Verified Badge sales and identity-review gates are enabled." : "Verified Badge sales are locked. Complete identity-provider, review, refund, and release checks before enabling sales."}
+        </div>
         <div className="space-y-3 mb-4">
           <div>
             <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">Page Header</label>
