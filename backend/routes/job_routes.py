@@ -61,6 +61,7 @@ async def create_job(data: JobCreate, current_user: dict = Depends(get_current_u
             "contractor_photo": current_user.get("logo") or current_user.get("profile_photo"),
             "title": data.title,
             "description": data.description,
+            "task_type": data.task_type,
             "trade": data.trade,
             "crew_needed": data.crew_needed,
             "crew_accepted": [],
