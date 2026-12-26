@@ -1415,6 +1415,7 @@ function VerifiedContractorsAdminSection() {
   const [contractors, setContractors] = useState([]);
   const [allContractors, setAllContractors] = useState([]);
   const [workerApplications, setWorkerApplications] = useState([]);
+  const [workerRefunds, setWorkerRefunds] = useState([]);
   const [feeSettings, setFeeSettings] = useState({ verified_contractor_fee: 39.99, verified_worker_fee: 19.99, verified_page_header: "FIND VERIFIED CONTRACTORS", verified_page_tagline: "For property owners, apartments and home owners." });
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -1426,6 +1427,7 @@ function VerifiedContractorsAdminSection() {
     Promise.all([
       axios.get(`${API}/admin/verified-contractors`).then(r => { setContractors(r.data); setAllContractors(r.data); }).catch(() => {}),
       axios.get(`${API}/admin/verified-workers?status=pending_review`).then(r => setWorkerApplications(r.data)).catch(() => {}),
+      axios.get(`${API}/admin/verified-workers?status=rejected`).then(r => setWorkerRefunds(r.data)).catch(() => {}),
       axios.get(`${API}/admin/settings/verified-contractor-fee`).then(r => setFeeSettings(r.data)).catch(() => {})
     ]).finally(() => setLoading(false));
   };
@@ -1459,8 +1461,19 @@ function VerifiedContractorsAdminSection() {
     try {
       await axios.put(`${API}/admin/verified-workers/${worker.id}`, { is_verified_worker: approve, review_note: note, review_attestation: approve });
       setWorkerApplications(items => items.filter(item => item.id !== worker.id));
-      toast.success(approve ? "Worker Verified Badge approved." : "Application rejected. Remember to process the refund.");
+      if (!approve) setWorkerRefunds(items => [...items, { ...worker, verification_refund_required: true }]);
+      toast.success(approve ? "Worker Verified Badge approved." : "Application rejected. Process the provider refund and record its reference.");
     } catch (e) { toast.error(e?.response?.data?.detail || "Could not update verification"); }
+  };
+
+  const recordWorkerRefund = async (worker) => {
+    const reference = window.prompt("Enter the refund reference from the payment provider:");
+    if (!reference?.trim()) return;
+    try {
+      await axios.put(`${API}/admin/verified-workers/${worker.id}/refund`, { refund_reference: reference.trim() });
+      setWorkerRefunds(items => items.filter(item => item.id !== worker.id));
+      toast.success("Refund reference recorded.");
+    } catch (e) { toast.error(e?.response?.data?.detail || "Could not record refund"); }
   };
 
   const openRevokeModal = (contractor) => {
@@ -1561,6 +1574,19 @@ function VerifiedContractorsAdminSection() {
         </button>
       </div>
 
+      {/* Rejected worker applications awaiting manual refunds */}
+      {workerRefunds.length > 0 && (
+        <div className="card p-6 border border-red-200 dark:border-red-900" data-testid="verified-worker-refunds">
+          <h3 className="font-bold text-red-700 dark:text-red-300 text-lg mb-3">Refund follow-up required ({workerRefunds.length})</h3>
+          <p className="text-xs text-slate-500 mb-3">Process the refund in the original payment provider first, then record its reference here.</p>
+          {workerRefunds.map(worker => (
+            <div key={worker.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-t border-slate-100 dark:border-slate-800 py-3">
+              <span className="text-sm font-semibold text-[#050A30] dark:text-white">{worker.name || worker.email || worker.id}</span>
+              <button onClick={() => recordWorkerRefund(worker)} className="px-3 py-2 rounded-lg text-xs font-bold bg-red-50 text-red-600 border border-red-200">Record completed refund</button>
+            </div>
+          ))}
+        </div>
+      )}
       {/* Paid worker badge applications */}
       <div className="card p-6" data-testid="verified-worker-applications">
         <div className="flex items-center justify-between gap-3 mb-4">
