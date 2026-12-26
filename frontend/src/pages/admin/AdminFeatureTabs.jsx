@@ -1414,7 +1414,8 @@ function AdminMessagesTab() {
 function VerifiedContractorsAdminSection() {
   const [contractors, setContractors] = useState([]);
   const [allContractors, setAllContractors] = useState([]);
-  const [feeSettings, setFeeSettings] = useState({ verified_contractor_fee: 39.99, verified_page_header: "FIND VERIFIED CONTRACTORS", verified_page_tagline: "For property owners, apartments and home owners." });
+  const [workerApplications, setWorkerApplications] = useState([]);
+  const [feeSettings, setFeeSettings] = useState({ verified_contractor_fee: 39.99, verified_worker_fee: 19.99, verified_page_header: "FIND VERIFIED CONTRACTORS", verified_page_tagline: "For property owners, apartments and home owners." });
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [revokeTarget, setRevokeTarget] = useState(null);
@@ -1424,6 +1425,7 @@ function VerifiedContractorsAdminSection() {
   const loadData = () => {
     Promise.all([
       axios.get(`${API}/admin/verified-contractors`).then(r => { setContractors(r.data); setAllContractors(r.data); }).catch(() => {}),
+      axios.get(`${API}/admin/verified-workers?status=pending_review`).then(r => setWorkerApplications(r.data)).catch(() => {}),
       axios.get(`${API}/admin/settings/verified-contractor-fee`).then(r => setFeeSettings(r.data)).catch(() => {})
     ]).finally(() => setLoading(false));
   };
@@ -1433,7 +1435,7 @@ function VerifiedContractorsAdminSection() {
   const saveFeeSettings = async () => {
     setSaving(true);
     try {
-      await axios.put(`${API}/admin/settings/verified-contractor-fee`, { fee: feeSettings.verified_contractor_fee, header: feeSettings.verified_page_header, tagline: feeSettings.verified_page_tagline });
+      await axios.put(`${API}/admin/settings/verified-contractor-fee`, { fee: feeSettings.verified_contractor_fee, worker_fee: feeSettings.verified_worker_fee, header: feeSettings.verified_page_header, tagline: feeSettings.verified_page_tagline });
       toast.success("Verified contractor settings saved!");
     } catch { toast.error("Failed to save"); }
     setSaving(false);
@@ -1445,6 +1447,16 @@ function VerifiedContractorsAdminSection() {
       setContractors(cs => cs.map(c => c.id === userId ? { ...c, is_verified_contractor: true } : c));
       toast.success("Verified status granted!");
     } catch { toast.error("Failed"); }
+  };
+
+  const reviewWorker = async (worker, approve) => {
+    const note = approve ? "Account and profile review completed." : window.prompt("Reason for rejection (a refund is required):", "") || "";
+    if (!approve && !window.confirm("Reject this application? A refund must be processed separately through the payment provider.")) return;
+    try {
+      await axios.put(`${API}/admin/verified-workers/${worker.id}`, { is_verified_worker: approve, review_note: note });
+      setWorkerApplications(items => items.filter(item => item.id !== worker.id));
+      toast.success(approve ? "Worker Verified Badge approved." : "Application rejected. Remember to process the refund.");
+    } catch (e) { toast.error(e?.response?.data?.detail || "Could not update verification"); }
   };
 
   const openRevokeModal = (contractor) => {
@@ -1524,6 +1536,13 @@ function VerifiedContractorsAdminSection() {
               data-testid="verified-page-tagline-input" />
           </div>
           <div>
+            <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">Worker / Subcontractor Verified Badge Fee ($ per year)</label>
+            <input type="number" min="1" max="500" step="0.01" value={feeSettings.verified_worker_fee ?? 19.99} onChange={e => setFeeSettings(s => ({ ...s, verified_worker_fee: parseFloat(e.target.value) }))}
+              className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
+              data-testid="verified-worker-fee-input" />
+            <p className="text-xs text-slate-400 mt-1">Recommended introductory annual price for subcontractors and workers.</p>
+          </div>
+          <div>
             <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">Verification Fee ($)</label>
             <input type="number" step="0.01" value={feeSettings.verified_contractor_fee} onChange={e => setFeeSettings(s => ({ ...s, verified_contractor_fee: parseFloat(e.target.value) }))}
               className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
@@ -1536,6 +1555,36 @@ function VerifiedContractorsAdminSection() {
           data-testid="save-verified-settings-btn">
           {saving ? "Saving..." : "Save Verified Settings"}
         </button>
+      </div>
+
+      {/* Paid worker badge applications */}
+      <div className="card p-6" data-testid="verified-worker-applications">
+        <div className="flex items-center justify-between gap-3 mb-4">
+          <h3 className="font-bold text-[#050A30] dark:text-white text-lg">Worker / Subcontractor Badge Applications ({workerApplications.length})</h3>
+          <button onClick={loadData} className="text-xs font-semibold text-[#0000FF] hover:underline">Refresh</button>
+        </div>
+        <p className="text-xs text-slate-500 mb-4">Review account and profile evidence before approval. Payment alone never grants a badge. Rejected paid applications require a separate provider refund.</p>
+        {workerApplications.length === 0 ? (
+          <p className="text-sm text-slate-400">No paid worker applications awaiting review.</p>
+        ) : (
+          <div className="space-y-3">
+            {workerApplications.map(worker => (
+              <div key={worker.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 flex flex-col md:flex-row md:items-center gap-3">
+                <div className="flex-1 min-w-0">
+                  <p className="font-bold text-[#050A30] dark:text-white">{worker.name || "Unnamed worker"}</p>
+                  <p className="text-xs text-slate-500">{worker.email || "No email"} · {worker.phone || "No phone"}</p>
+                  <p className="text-xs text-slate-500 mt-1">{worker.trade || "No primary trade"} · {worker.location?.city || "Location not set"} {worker.location?.state || ""}</p>
+                  <p className="text-xs text-slate-500 mt-1">Profile photo: {worker.profile_photo ? "Provided" : "Missing"} · Skills: {(worker.skills || []).length} · Portfolio: {(worker.portfolio || []).length} items</p>
+                  <p className="text-xs text-amber-700 dark:text-amber-300 mt-1">Paid application — awaiting human review</p>
+                </div>
+                <div className="flex gap-2">
+                  <button onClick={() => reviewWorker(worker, true)} className="px-3 py-2 rounded-lg text-xs font-bold bg-green-50 text-green-700 border border-green-200 hover:bg-green-100" data-testid={`approve-worker-verification-${worker.id}`}>Approve badge</button>
+                  <button onClick={() => reviewWorker(worker, false)} className="px-3 py-2 rounded-lg text-xs font-bold bg-red-50 text-red-600 border border-red-200 hover:bg-red-100" data-testid={`reject-worker-verification-${worker.id}`}>Reject / refund</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Verified Contractors List */}
