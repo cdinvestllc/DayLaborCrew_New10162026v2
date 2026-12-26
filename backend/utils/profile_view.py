@@ -43,7 +43,7 @@ async def has_contact_access(viewer: dict | None, target: dict) -> bool:
     ]
     if await db.jobs.find_one({"$or": pair}, {"_id": 1}):
         return True
-    return bool(await db.contact_unlocks.find_one({"buyer_id": viewer["id"], "target_id": target["id"]}, {"_id": 1}))
+    return bool(await db.contact_unlocks.find_one({"$or": [{"buyer_id": viewer["id"], "target_id": target["id"]}, {"buyer_id": target["id"], "target_id": viewer["id"]}]}, {"_id": 1}))
 
 
 async def build_user_view(target: dict, viewer: dict | None, include_coords: bool = False) -> dict:
