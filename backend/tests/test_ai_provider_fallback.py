@@ -9,6 +9,9 @@ from types import SimpleNamespace
 
 import pytest
 
+os.environ.setdefault("MONGO_URL", "mongodb://127.0.0.1:27017")
+os.environ.setdefault("DB_NAME", "daylaborcrew_ai_provider_unit_test")
+
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND_DIR))
 
