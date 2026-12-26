@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import { Navigation } from "lucide-react";
 import { resolveImageUrl, toLngLat, initials } from "../lib/media";
+import "leaflet/dist/leaflet.css";
 
 // Free OSM raster tiles — no API key required
 const OSM_STYLE = {
@@ -101,6 +102,190 @@ function jobPopupNode(job) {
   return root;
 }
 
+
+
+function LeafletFallbackMap({
+  jobs = [],
+  crew = [],
+  userLocation,
+  onJobClick,
+  height,
+  distanceFilter,
+  flyToCoords,
+  onCrewOffer,
+  fallbackReason,
+}) {
+  const containerRef = useRef(null);
+  const mapRef = useRef(null);
+  const leafletRef = useRef(null);
+  const layerRef = useRef(null);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let disposed = false;
+    let map = null;
+
+    const initialize = async () => {
+      try {
+        const module = await import("leaflet");
+        const L = module.default || module;
+        if (disposed || !containerRef.current) return;
+
+        const center = toLngLat(userLocation);
+        map = L.map(containerRef.current, {
+          zoomControl: true,
+          attributionControl: true,
+          scrollWheelZoom: true,
+        }).setView(
+          center ? [center[1], center[0]] : [39.8283, -98.5795],
+          center ? 11 : 4
+        );
+
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          maxZoom: 19,
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors',
+        }).addTo(map);
+
+        mapRef.current = map;
+        leafletRef.current = L;
+        layerRef.current = L.layerGroup().addTo(map);
+        setReady(true);
+        requestAnimationFrame(() => {
+          if (!disposed && map) map.invalidateSize(true);
+        });
+      } catch (cause) {
+        if (!disposed) {
+          console.error("Leaflet fallback map failed to initialize", cause);
+          setError(cause?.message || "The compatible map renderer could not initialize");
+        }
+      }
+    };
+
+    initialize();
+    return () => {
+      disposed = true;
+      if (map) map.remove();
+      mapRef.current = null;
+      leafletRef.current = null;
+      layerRef.current = null;
+    };
+    // Initialize the fallback renderer once per mounted fallback.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const L = leafletRef.current;
+    const layer = layerRef.current;
+    if (!ready || !map || !L || !layer) return;
+
+    layer.clearLayers();
+
+    const userPoint = toLngLat(userLocation);
+    if (userPoint) {
+      L.circleMarker([userPoint[1], userPoint[0]], {
+        radius: 9,
+        color: "#ffffff",
+        weight: 3,
+        fillColor: "#10B981",
+        fillOpacity: 1,
+      }).bindPopup(el("div", "font-family:Inter,sans-serif;font-size:12px;font-weight:bold;color:#047857;padding:2px 4px", "Your Location")).addTo(layer);
+    }
+
+    jobs.forEach((job) => {
+      const point = toLngLat(job.location);
+      if (!point) return;
+      if (distanceFilter && userPoint &&
+          haversine(userPoint[1], userPoint[0], point[1], point[0]) > distanceFilter) return;
+
+      const marker = L.circleMarker([point[1], point[0]], {
+        radius: job.is_emergency ? 10 : job.is_featured ? 9 : 8,
+        color: "#ffffff",
+        weight: 2,
+        fillColor: job.is_emergency ? "#EF4444" : job.is_featured ? "#F59E0B" : "#10B981",
+        fillOpacity: 0.95,
+      });
+      marker.bindPopup(jobPopupNode(job));
+      if (onJobClick) marker.on("click", () => onJobClick(job));
+      marker.addTo(layer);
+    });
+
+    crew.forEach((member) => {
+      const point = toLngLat(member.location);
+      if (!point) return;
+      const marker = L.circleMarker([point[1], point[0]], {
+        radius: 10,
+        color: "#ffffff",
+        weight: 3,
+        fillColor: "#050A30",
+        fillOpacity: 1,
+      });
+      marker.bindPopup(crewPopupNode(member, onCrewOffer));
+      marker.addTo(layer);
+    });
+  }, [jobs, crew, userLocation, distanceFilter, onJobClick, onCrewOffer, ready]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || !flyToCoords) return;
+    if (Array.isArray(flyToCoords) && flyToCoords.length >= 2 &&
+        Number.isFinite(Number(flyToCoords[0])) && Number.isFinite(Number(flyToCoords[1]))) {
+      map.flyTo([Number(flyToCoords[1]), Number(flyToCoords[0])], 13, { duration: 1.4 });
+    }
+  }, [flyToCoords, ready]);
+
+  const centerOnUser = () => {
+    const map = mapRef.current;
+    if (!map) return;
+    const point = toLngLat(userLocation);
+    if (point) {
+      map.flyTo([point[1], point[0]], 12, { duration: 1.2 });
+      return;
+    }
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (position) => mapRef.current?.flyTo([position.coords.latitude, position.coords.longitude], 12, { duration: 1.2 }),
+        () => {}
+      );
+    }
+  };
+
+  return (
+    <div style={{ height, width: "100%", position: "relative" }}
+      className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 shadow-inner">
+      <div ref={containerRef} style={{ height: "100%", width: "100%" }} />
+      {!ready && !error && (
+        <div className="absolute inset-0 z-10 flex items-center justify-center bg-slate-100/90 dark:bg-slate-900/90 text-sm text-slate-600 dark:text-slate-300" role="status" data-testid="map-fallback-loading">
+          Loading compatible map…
+        </div>
+      )}
+      {error && (
+        <div className="absolute inset-x-3 top-3 z-20 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900 shadow dark:border-red-700 dark:bg-red-950 dark:text-red-100" role="alert" data-testid="map-fallback-error">
+          Map could not be displayed: {error}
+        </div>
+      )}
+      {ready && (
+        <>
+          {fallbackReason && (
+            <div className="absolute left-3 top-3 z-[500] max-w-[75%] rounded-md bg-white/90 px-2 py-1 text-[11px] text-slate-600 shadow dark:bg-slate-900/90 dark:text-slate-300" data-testid="map-fallback-notice">
+              Using compatible map renderer.
+            </div>
+          )}
+          <button
+            onClick={centerOnUser}
+            title="Center on my location"
+            data-testid="center-map-btn"
+            className="absolute bottom-4 left-4 z-[500] bg-white dark:bg-slate-800 shadow-lg rounded-xl px-3 py-2 flex items-center gap-2 text-xs font-bold text-[#050A30] dark:text-white hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-600 transition-colors">
+            <Navigation className="w-4 h-4 text-[#0000FF]" />
+            Center Map
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function MapComponent({
   jobs = [],
   crew = [],
@@ -119,6 +304,7 @@ export default function MapComponent({
   const [mapReady, setMapReady] = useState(false);
   const [mapError, setMapError] = useState("");
   const prevFlyTo = useRef(null);
+  const fallbackStartedRef = useRef(false);
 
   // Center map on user location
   const centerOnUser = useCallback(() => {
@@ -182,16 +368,24 @@ export default function MapComponent({
         map.on("error", (e) => {
           // OSM can throttle individual tiles; keep the map usable in that case.
           if (e?.error?.status === 429) return;
-          if (!disposed && !didLoad) {
-            const detail = e?.error?.message || "Map tiles could not be loaded";
-            console.error("MapLibre reported an initialization error", e?.error || e);
+          if (!disposed && !didLoad && !fallbackStartedRef.current) {
+            fallbackStartedRef.current = true;
+            const detail = e?.error?.message || "MapLibre could not initialize";
+            console.error("MapLibre initialization failed; switching to Leaflet", e?.error || e);
+            try { map.remove(); } catch {}
+            if (mapRef.current === map) mapRef.current = null;
+            mapApiRef.current = null;
             setMapError(detail);
           }
         });
       } catch (error) {
-        if (!disposed) {
-          console.error("Map failed to load", error);
-          setMapError(error?.message || "Map could not be initialized in this browser");
+        if (!disposed && !fallbackStartedRef.current) {
+          fallbackStartedRef.current = true;
+          console.error("MapLibre initialization failed; switching to Leaflet", error);
+          try { mapRef.current?.remove(); } catch {}
+          mapRef.current = null;
+          mapApiRef.current = null;
+          setMapError(error?.message || "MapLibre could not initialize");
         }
       }
     };
@@ -296,21 +490,31 @@ export default function MapComponent({
   return (
     <div style={{ height, width: "100%", position: "relative" }}
       className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 shadow-inner">
-      <div ref={mapContainer} style={{ height: "100%", width: "100%" }} />
-
-      {!mapReady && !mapError && (
-        <div className="absolute inset-0 flex items-center justify-center bg-slate-100/90 dark:bg-slate-900/90 text-sm text-slate-600 dark:text-slate-300" role="status" data-testid="map-loading">
-          Loading map…
-        </div>
-      )}
-      {mapError && (
-        <div className="absolute inset-x-3 top-3 z-20 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 shadow dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100" role="alert" data-testid="map-error">
-          <strong>Map unavailable.</strong> {mapError}. You can switch to List to view available jobs.
-        </div>
+      {mapError ? (
+        <LeafletFallbackMap
+          jobs={jobs}
+          crew={crew}
+          userLocation={userLocation}
+          onJobClick={onJobClick}
+          height={height}
+          distanceFilter={distanceFilter}
+          flyToCoords={flyToCoords}
+          onCrewOffer={onCrewOffer}
+          fallbackReason={mapError}
+        />
+      ) : (
+        <>
+          <div ref={mapContainer} style={{ height: "100%", width: "100%" }} />
+          {!mapReady && (
+            <div className="absolute inset-0 flex items-center justify-center bg-slate-100/90 dark:bg-slate-900/90 text-sm text-slate-600 dark:text-slate-300" role="status" data-testid="map-loading">
+              Loading map…
+            </div>
+          )}
+        </>
       )}
 
       {/* Center map button */}
-      {mapReady && (
+      {!mapError && mapReady && (
         <button
           onClick={centerOnUser}
           title="Center on my location"
