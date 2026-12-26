@@ -1112,6 +1112,7 @@ async def get_verified_fee(admin: dict = Depends(require_admin)):
     settings = await db.settings.find_one({}, {"_id": 0})
     return {
         "verified_contractor_fee": (settings or {}).get("verified_contractor_fee", 39.99),
+        "verified_worker_fee": (settings or {}).get("verified_worker_fee", 19.99),
         "verified_page_header": (settings or {}).get("verified_page_header", "FIND VERIFIED CONTRACTORS"),
         "verified_page_tagline": (settings or {}).get("verified_page_tagline", "For property owners, apartments and home owners.")
     }
@@ -1122,7 +1123,15 @@ async def set_verified_fee(request: Request, admin: dict = Depends(require_admin
     body = await request.json()
     updates = {}
     if "fee" in body:
-        updates["verified_contractor_fee"] = float(body["fee"])
+        fee = float(body["fee"])
+        if not 1 <= fee <= 500:
+            raise HTTPException(status_code=400, detail="Verification fee must be between $1 and $500")
+        updates["verified_contractor_fee"] = fee
+    if "worker_fee" in body:
+        worker_fee = float(body["worker_fee"])
+        if not 1 <= worker_fee <= 500:
+            raise HTTPException(status_code=400, detail="Worker verification fee must be between $1 and $500")
+        updates["verified_worker_fee"] = worker_fee
     if "header" in body:
         updates["verified_page_header"] = body["header"]
     if "tagline" in body:
@@ -1131,6 +1140,54 @@ async def set_verified_fee(request: Request, admin: dict = Depends(require_admin
         await db.settings.update_one({}, {"$set": updates}, upsert=True)
     await log_activity(request, admin, "update_verified_fee", details=str(updates))
     return {"message": "Settings updated", **updates}
+
+
+# ─── Verified Workers (Admin Review) ──────────────────────────────────────────
+
+@router.get("/verified-workers")
+async def list_verified_workers(admin: dict = Depends(require_admin), status: str = "pending_review", limit: int = 100):
+    if status not in ("pending_review", "approved", "revoked", "expired"):
+        raise HTTPException(status_code=400, detail="Invalid verification status")
+    query = {"role": "crew", "verification_application_status": status}
+    docs = await db.users.find(query, {"_id": 0, "password_hash": 0, "email": 0, "phone": 0}).limit(min(max(limit, 1), 200)).to_list(min(max(limit, 1), 200))
+    return docs
+
+
+@router.put("/verified-workers/{user_id}")
+async def review_verified_worker(user_id: str, request: Request, admin: dict = Depends(require_admin)):
+    body = await request.json()
+    approve = body.get("is_verified_worker", True)
+    note = str(body.get("review_note", ""))[:1000]
+    user = await db.users.find_one({"id": user_id, "role": "crew"}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="Worker not found")
+    if approve and (user.get("verification_payment_status") != "paid" or user.get("verification_application_status") != "pending_review"):
+        raise HTTPException(status_code=409, detail="A paid application awaiting review is required before approval")
+    now = datetime.now(timezone.utc)
+    if approve:
+        update_fields = {
+            "is_verified_worker": True,
+            "verified_worker_at": now.isoformat(),
+            "verified_worker_expires_at": (now + __import__("datetime").timedelta(days=365)).isoformat(),
+            "verification_application_status": "approved",
+            "verification_reviewed_at": now.isoformat(),
+            "verification_reviewed_by": admin["id"],
+            "verification_review_note": note,
+        }
+    else:
+        update_fields = {
+            "is_verified_worker": False,
+            "verification_application_status": "revoked",
+            "verification_revoked_at": now.isoformat(),
+            "verification_reviewed_at": now.isoformat(),
+            "verification_reviewed_by": admin["id"],
+            "verification_review_note": note,
+        }
+    await db.users.update_one({"id": user_id}, {"$set": update_fields})
+    await log_activity(request, admin, "review_verified_worker", target_type="user", target_id=user_id,
+                       details=f"approved={approve}" + (f", note={note}" if note else ""))
+    return {"message": "Worker verification updated", "is_verified_worker": approve,
+            "verification_application_status": update_fields["verification_application_status"]}
 
 
 # ─── Push Notification Subscriptions ─────────────────────────────────────────
