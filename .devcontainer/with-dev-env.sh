@@ -24,6 +24,8 @@ export TRUSTED_PROXY_HOPS="${TRUSTED_PROXY_HOPS:-0}"
 export MONGO_URL="${MONGO_URL:-mongodb://mongo:27017/daylaborcrew_dev?replicaSet=rs0}"
 export DB_NAME="${DB_NAME:-daylaborcrew_dev}"
 export EMERGENT_LLM_KEY="${EMERGENT_LLM_KEY:-}"
+# Groq is optional; store GROQ_API_KEY in Codespaces Secrets, never in this file.
+export AI_PROVIDER="${AI_PROVIDER:-auto}"
 export VERIFIED_BADGE_SALES_ENABLED=false
 export VERIFIED_BADGE_IDENTITY_REVIEW_ENABLED=false
 
