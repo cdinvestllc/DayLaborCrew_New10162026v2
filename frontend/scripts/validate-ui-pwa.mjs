@@ -29,8 +29,12 @@ const verifiedPage = read("src/pages/VerifiedContractorsPage.jsx");
 const verifiedMap = read("src/components/maps/VerifiedContractorsMap.jsx");
 const landing = read("src/pages/LandingPage.jsx");
 const styles = read("src/App.css");
+const componentTokens = read("src/index.css");
+const brandMark = read("public/daylaborcrew-mark.svg");
 const worker = read("public/sw.js");
 const manifest = JSON.parse(read("public/manifest.json"));
+const proManifest = JSON.parse(read("public/manifest-pro.json"));
+const clientManifest = JSON.parse(read("public/manifest-client.json"));
 
 check("Theme provider wraps application", /<ThemeProvider>[\s\S]*<LanguageProvider>[\s\S]*<AuthProvider>/.test(app));
 check("Public landing route exists", /path="\/"[\s\S]*LandingPage/.test(app));
@@ -41,7 +45,8 @@ check("Page routes are lazy-loaded behind a shared loading boundary", app.includ
 check("Map styles load with their components instead of the global entry", !read("src/index.jsx").includes("maplibre-gl/dist/maplibre-gl.css") && !read("src/index.jsx").includes("leaflet/dist/leaflet.css") && maplibreEngine.includes('import "maplibre-gl/dist/maplibre-gl.css"') && read("src/components/JobMap.jsx").includes('import "leaflet/dist/leaflet.css"'));
 check("Crew dashboard uses shared navigation, translations, and map component", /<Navbar/.test(crew) && /useLanguage/.test(crew) && /MapComponent/.test(crew));
 check("Contractor dashboard uses shared navigation and map component", /<Navbar/.test(contractor) && /MapComponent/.test(contractor));
-check("Map component uses MapLibre with OpenStreetMap attribution", /maplibre-gl/.test(maplibreEngine) && /tile\.openstreetmap\.org/.test(mapComponent) && /openstreetmap\.org\/copyright/.test(mapComponent));
+check("Map component uses OpenFreeMap for MapLibre and the exact compliant OSM fallback URL", mapComponent.includes("https://tiles.openfreemap.org/styles/positron") && mapComponent.includes("https://tile.openstreetmap.org/{z}/{x}/{y}.png") && !mapComponent.includes("{s}.tile.openstreetmap.org") && /openstreetmap\.org\/copyright/.test(mapComponent));
+check("MapLibre worker is bundled through Vite before a map is created", maplibreEngine.includes("setWorkerUrl(workerUrl)") && maplibreEngine.includes("maplibre-gl-worker.mjs?worker&url"));
 check("MapLibre JavaScript and CSS load only when the map nears the viewport", mapComponent.includes('import("./maps/maplibreEngine")') && maplibreEngine.includes('from "maplibre-gl"') && maplibreEngine.includes('import "maplibre-gl/dist/maplibre-gl.css"') && mapComponent.includes("new IntersectionObserver") && mapComponent.includes('rootMargin: "160px 0px"') && mapComponent.includes('typeof IntersectionObserver === "undefined"'));
 check("Admin dashboard retains shared navigation, bilingual labels, and UI fallback setting", /<Navbar/.test(admin) && /useLanguage/.test(admin) && /translate\(t.label\)/.test(admin) && /admin-ui-style-setting/.test(admin) && /uiStyle === "classic"/.test(admin));
 check("Admin secondary tabs are isolated in a lazy feature module", ["JobsTab", "TradesTab", "CMSTab", "AdsTab", "BulkEmailTab", "ActivityLogTab", "ExportTab", "CouponsTab", "AdminMessagesTab", "VerifiedContractorsAdminSection"].every(name => adminPage.includes(`React.lazy(() => import("./admin/AdminFeatureTabs").then(m => ({ default: m.${name} })))`) && adminFeatures.includes(`function ${name}(`)));
@@ -58,6 +63,10 @@ check("Contractor dashboard uses shared English/Spanish translations", /useLangu
 check("Language provider restricts supported languages", /SUPPORTED_LANGUAGES = new Set\(\["en", "es"\]\)/.test(language));
 check("Spanish dictionary and safe persistence exist", /const ES = \{/.test(language) && /writeLanguage/.test(language));
 check("Responsive and reduced-motion styling exists", /@media \(max-width: 767px\)/.test(styles) && /prefers-reduced-motion/.test(styles));
+check("Modern UI uses the approved DayLaborCrew brand palette", ["#050A30", "#0000FF", "#7EC8E3", "#EED202"].every(color => styles.includes(color)) && brandMark.includes("#EED202") && brandMark.includes("#050A30"));
+check("Crew and contractor dashboards collapse before narrow-screen overflow", styles.includes("@media (max-width: 1199px)") && crew.includes("crew-dashboard__layout") && contractor.includes("contractor-dashboard__layout"));
+check("Shared shadcn component tokens use the DayLaborCrew palette", componentTokens.includes("--primary: 240 100% 50%") && componentTokens.includes("--accent: 54 97% 47%") && componentTokens.includes("--background: 228 81% 10%"));
+check("All three PWA manifests use the approved navy theme", manifest.theme_color === "#050A30" && proManifest.theme_color === "#050A30" && clientManifest.theme_color === "#050A30");
 check("PWA offline fallback page exists", exists("public/offline.html"));
 check("PWA service worker and manifest exist", exists("public/sw.js") && exists("public/manifest.json"));
 check("Manifest icon resolves to an existing public asset", manifest.icons?.length > 0 && manifest.icons.every(icon => exists("public/" + icon.src.replace(/^\//, ""))));
