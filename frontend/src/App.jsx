@@ -108,7 +108,7 @@ function AppRoutes() {
         </ProtectedRoute>
       } />
       <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
-      <Route path="/messages" element={<ProtectedRoute roles={["crew", "contractor"]}><MessagesPage /></ProtectedRoute>} />
+      <Route path="/messages" element={<ProtectedRoute roles={["crew", "contractor"]}><WebSocketProvider><MessagesPage /></WebSocketProvider></ProtectedRoute>} />
       <Route path="/subscription" element={<ProtectedRoute><SubscriptionPage /></ProtectedRoute>} />
       <Route path="/advertise" element={<AdvertiserPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
