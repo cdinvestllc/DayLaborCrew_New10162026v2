@@ -199,14 +199,17 @@ async def startup_event():
     except Exception as e:
         logger.warning(f"Security index creation: {e}")
 
-    try:
-        init_storage()
-        logger.info("Object storage initialized")
-        moved = await migrate_legacy_uploads(uploads_dir)
-        if moved:
-            logger.info(f"Migrated legacy uploads for {moved} users")
-    except Exception as e:
-        logger.error(f"Object storage init failed: {type(e).__name__}")
+    if os.environ.get("EMERGENT_LLM_KEY"):
+        try:
+            init_storage()
+            logger.info("Object storage initialized")
+            moved = await migrate_legacy_uploads(uploads_dir)
+            if moved:
+                logger.info(f"Migrated legacy uploads for {moved} users")
+        except Exception as e:
+            logger.error(f"Object storage init failed: {type(e).__name__}")
+    else:
+        logger.info("Object storage initialization skipped: Emergent provider is not configured")
 
     from datetime import datetime, timezone, timedelta
     try:
