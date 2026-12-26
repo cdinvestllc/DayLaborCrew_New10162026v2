@@ -86,7 +86,7 @@ export default function Navbar({ minimal = false }) {
                     onMouseLeave={() => setDropdownOpen(false)}>
                     <div className="p-3 border-b border-slate-200 dark:border-slate-700">
                       <p className="font-semibold text-[#050A30] dark:text-white text-sm">{user.name}</p>
-                      <p className="text-xs text-slate-500 capitalize">{user.role}</p>
+                      <p className="text-xs text-slate-500 capitalize">{user.role === "crew" ? "DayLaborCrew Daily Laborers" : user.role === "contractor" ? "DayLaborCrew Client" : user.role}</p>
                     </div>
                     <div className="p-2">
                       <Link to={dashboardPath} onClick={() => setDropdownOpen(false)}
