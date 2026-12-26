@@ -5,9 +5,24 @@ import "leaflet/dist/leaflet.css";
 
 // OpenFreeMap's public vector style avoids directly hotlinking the volunteer OSM raster tile host.
 // Attribution is supplied by the style and displayed by MapLibre.
-const MAP_STYLE = "https://tiles.openfreemap.org/styles/positron";
+const MAP_STYLE = "https://tiles.openfreemap.org/styles/liberty";
 
 const US_CENTER = [-95.7129, 37.0902];
+
+function getMapPoints(userLocation, jobs = [], crew = []) {
+  const points = [];
+  const userPoint = toLngLat(userLocation);
+  if (userPoint) points.push(userPoint);
+  jobs.forEach(job => {
+    const point = toLngLat(job.location);
+    if (point) points.push(point);
+  });
+  crew.forEach(member => {
+    const point = toLngLat(member.location);
+    if (point) points.push(point);
+  });
+  return points;
+}
 
 // Haversine distance in miles
 function haversine(lat1, lng1, lat2, lng2) {
@@ -104,6 +119,7 @@ function LeafletFallbackMap({
   flyToCoords,
   onCrewOffer,
   fallbackReason,
+  onMarkerStats,
 }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
@@ -111,6 +127,9 @@ function LeafletFallbackMap({
   const layerRef = useRef(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
+  const [basemapReady, setBasemapReady] = useState(false);
+  const [basemapError, setBasemapError] = useState("");
+  const autoFitRef = useRef(false);
 
   useEffect(() => {
     let disposed = false;
@@ -127,6 +146,7 @@ function LeafletFallbackMap({
         if (disposed || !containerRef.current) return;
 
         const center = toLngLat(userLocation);
+        const points = getMapPoints(userLocation, jobs, crew);
         if (typeof maplibreGL !== "function") {
           throw new Error("OpenFreeMap's Leaflet vector adapter did not load");
         }
@@ -136,9 +156,11 @@ function LeafletFallbackMap({
           attributionControl: true,
           scrollWheelZoom: true,
           minZoom: 1,
+          maxBounds: [[-85, -180], [85, 180]],
+          maxBoundsViscosity: 1,
         }).setView(
-          center ? [center[1], center[0]] : [39.8283, -98.5795],
-          center ? 11 : 4
+          center ? [center[1], center[0]] : points.length ? [points[0][1], points[0][0]] : [39.8283, -98.5795],
+          center ? 11 : points.length ? 10 : 4
         );
 
         // Use OpenFreeMap vector tiles through MapLibre, not OSM's volunteer
@@ -158,7 +180,10 @@ function LeafletFallbackMap({
         );
 
         const glMap = vectorLayer.getMaplibreMap?.();
+        glMap?.on("load", () => setBasemapReady(true));
         glMap?.on("error", (event) => {
+          const detail = event?.error?.message || "OpenFreeMap tiles could not be loaded";
+          setBasemapError(detail);
           console.error("OpenFreeMap vector layer error", event?.error || event);
         });
 
@@ -197,6 +222,10 @@ function LeafletFallbackMap({
 
     layer.clearLayers();
 
+    let jobMarkerCount = 0;
+    let crewMarkerCount = 0;
+    let unlocatedJobCount = 0;
+    const fittedPoints = [];
     const userPoint = toLngLat(userLocation);
     if (userPoint) {
       L.circleMarker([userPoint[1], userPoint[0]], {
@@ -210,10 +239,12 @@ function LeafletFallbackMap({
 
     jobs.forEach((job) => {
       const point = toLngLat(job.location);
-      if (!point) return;
+      if (!point) { unlocatedJobCount += 1; return; }
       if (distanceFilter && userPoint &&
           haversine(userPoint[1], userPoint[0], point[1], point[0]) > distanceFilter) return;
 
+      jobMarkerCount += 1;
+      fittedPoints.push([point[1], point[0]]);
       const marker = L.circleMarker([point[1], point[0]], {
         radius: job.is_emergency ? 10 : job.is_featured ? 9 : 8,
         color: "#ffffff",
@@ -229,6 +260,8 @@ function LeafletFallbackMap({
     crew.forEach((member) => {
       const point = toLngLat(member.location);
       if (!point) return;
+      crewMarkerCount += 1;
+      fittedPoints.push([point[1], point[0]]);
       const marker = L.circleMarker([point[1], point[0]], {
         radius: 10,
         color: "#ffffff",
@@ -239,7 +272,21 @@ function LeafletFallbackMap({
       marker.bindPopup(crewPopupNode(member, onCrewOffer));
       marker.addTo(layer);
     });
-  }, [jobs, crew, userLocation, distanceFilter, onJobClick, onCrewOffer, ready]);
+
+    if (userPoint) fittedPoints.push([userPoint[1], userPoint[0]]);
+    if (!autoFitRef.current && !userPoint && fittedPoints.length) {
+      const bounds = L.latLngBounds(fittedPoints);
+      if (bounds.isValid()) {
+        map.fitBounds(bounds, { padding: [48, 48], maxZoom: 12, animate: false });
+        autoFitRef.current = true;
+      }
+    }
+    onMarkerStats?.({
+      jobs: jobMarkerCount,
+      crew: crewMarkerCount,
+      unlocatedJobs: unlocatedJobCount,
+    });
+  }, [jobs, crew, userLocation, distanceFilter, onJobClick, onCrewOffer, onMarkerStats, ready]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -272,7 +319,7 @@ function LeafletFallbackMap({
       <div ref={containerRef} style={{ height: "100%", width: "100%" }} />
       {!ready && !error && (
         <div className="absolute inset-0 z-10 flex items-center justify-center bg-slate-100/90 dark:bg-slate-900/90 text-sm text-slate-600 dark:text-slate-300" role="status" data-testid="map-fallback-loading">
-          Loading compatible map…
+          Loading map…
         </div>
       )}
       {error && (
@@ -282,11 +329,10 @@ function LeafletFallbackMap({
       )}
       {ready && (
         <>
-          {fallbackReason && (
-            <div className="absolute left-3 top-3 z-[500] max-w-[75%] rounded-md bg-white/90 px-2 py-1 text-[11px] text-slate-600 shadow dark:bg-slate-900/90 dark:text-slate-300" data-testid="map-fallback-notice">
-              Using compatible map renderer.
-            </div>
-          )}
+          <div className="absolute left-3 top-3 z-[500] max-w-[82%] rounded-md bg-white/95 px-2 py-1 text-[11px] text-slate-700 shadow dark:bg-slate-900/95 dark:text-slate-200" data-testid="map-status" aria-live="polite">
+            {basemapError ? `Street tiles unavailable: ${basemapError}` : basemapReady ? "Street map loaded" : "Loading street tiles"}
+            {" · "}{onMarkerStats ? "Map pins are being counted" : ""}
+          </div>
           <button
             onClick={centerOnUser}
             title="Center on my location"
@@ -318,12 +364,17 @@ export default function MapComponent({
   const markersRef = useRef([]);
   const [mapReady, setMapReady] = useState(false);
   const [mapError, setMapError] = useState("");
+  const [basemapError, setBasemapError] = useState("");
+  const [markerStats, setMarkerStats] = useState({ jobs: 0, crew: 0, unlocatedJobs: 0 });
   const prevFlyTo = useRef(null);
   const fallbackStartedRef = useRef(false);
+  const autoFitRef = useRef(false);
+  const reportMarkerStats = useCallback((stats) => setMarkerStats(stats), []);
 
   // Center map on user location
   const centerOnUser = useCallback(() => {
     if (!mapRef.current) return;
+    autoFitRef.current = true;
     if (toLngLat(userLocation)) {
       mapRef.current.flyTo({ center: toLngLat(userLocation), zoom: 12, speed: 1.5 });
     } else if (navigator.geolocation) {
@@ -350,13 +401,16 @@ export default function MapComponent({
         if (disposed || !mapContainer.current || mapRef.current) return;
 
         mapApiRef.current = mapApi;
+        const initialPoints = getMapPoints(userLocation, jobs, crew);
+        const initialCenter = toLngLat(userLocation) || initialPoints[0] || US_CENTER;
         const map = new mapApi.Map({
           container: mapContainer.current,
           style: MAP_STYLE,
-          center: toLngLat(userLocation) || US_CENTER,
-          zoom: toLngLat(userLocation) ? 11 : 4,
+          center: initialCenter,
+          zoom: toLngLat(userLocation) ? 11 : initialPoints.length ? 10 : 4,
           maxBounds: [[-180, -85], [180, 85]],
           attributionControl: true,
+          trackResize: true,
         });
 
         mapRef.current = map;
@@ -376,17 +430,29 @@ export default function MapComponent({
           if (disposed) return;
           didLoad = true;
           setMapReady(true);
+          setBasemapError("");
           setMapError("");
           // The dashboard grid can finish sizing after MapLibre initializes.
           requestAnimationFrame(() => { if (!disposed) map.resize(); });
         });
         map.on("error", (e) => {
-          // OSM can throttle individual tiles; keep the map usable in that case.
-          if (e?.error?.status === 429) return;
+          const detail = e?.error?.message || "MapLibre reported a map resource error";
+          setBasemapError(detail);
+          console.error("MapLibre map/resource error", {
+            message: detail,
+            status: e?.error?.status,
+            sourceId: e?.sourceId,
+            sourceDataType: e?.sourceDataType,
+            tile: e?.tile,
+            error: e?.error,
+          });
+
+          // Tile/source failures should not discard working marker interactions.
+          // Only a failure before any source exists is treated as renderer startup failure.
+          if (e?.error?.status === 429 || e?.sourceId || e?.tile || e?.sourceDataType) return;
           if (!disposed && !didLoad && !fallbackStartedRef.current) {
             fallbackStartedRef.current = true;
-            const detail = e?.error?.message || "MapLibre could not initialize";
-            console.error("MapLibre initialization failed; switching to Leaflet", e?.error || e);
+            console.error("MapLibre renderer startup failed; trying Leaflet controls", e?.error || e);
             try { map.remove(); } catch {}
             if (mapRef.current === map) mapRef.current = null;
             mapApiRef.current = null;
@@ -396,7 +462,7 @@ export default function MapComponent({
       } catch (error) {
         if (!disposed && !fallbackStartedRef.current) {
           fallbackStartedRef.current = true;
-          console.error("MapLibre initialization failed; switching to Leaflet", error);
+          console.error("MapLibre renderer initialization failed; switching to Leaflet controls", error);
           try { mapRef.current?.remove(); } catch {}
           mapRef.current = null;
           mapApiRef.current = null;
@@ -434,6 +500,7 @@ export default function MapComponent({
   // FlyTo on coords change
   useEffect(() => {
     if (!mapRef.current || !flyToCoords) return;
+    autoFitRef.current = true;
     const key = `${flyToCoords[0]},${flyToCoords[1]}`;
     if (prevFlyTo.current === key) return;
     prevFlyTo.current = key;
@@ -444,6 +511,7 @@ export default function MapComponent({
   useEffect(() => {
     const target = toLngLat(userLocation);
     if (!mapRef.current || !target || !mapReady) return;
+    autoFitRef.current = true;
     mapRef.current.flyTo({ center: target, zoom: 11, speed: 1.2 });
   }, [userLocation, mapReady]);
 
@@ -457,6 +525,10 @@ export default function MapComponent({
     const add = (marker) => { marker.addTo(map); markersRef.current.push(marker); };
 
     const userLngLat = toLngLat(userLocation);
+    let visibleJobCount = 0;
+    let visibleCrewCount = 0;
+    let unlocatedJobCount = 0;
+    const fittedPoints = [];
     if (userLngLat) {
       const dot = el("div", "width:18px;height:18px;background:#10B981;border-radius:50%;border:3px solid white;box-shadow:0 0 0 6px rgba(16,185,129,0.25);cursor:default");
       dot.title = "Your Location";
@@ -467,8 +539,10 @@ export default function MapComponent({
 
     jobs.forEach((job) => {
       const lngLat = toLngLat(job.location);
-      if (!lngLat) return;
+      if (!lngLat) { unlocatedJobCount += 1; return; }
       if (distanceFilter && userLngLat && haversine(userLngLat[1], userLngLat[0], lngLat[1], lngLat[0]) > distanceFilter) return;
+      visibleJobCount += 1;
+      fittedPoints.push(lngLat);
       const color = job.is_emergency ? "#EF4444" : job.is_featured ? "#F59E0B" : "#10B981";
       const size = job.is_emergency ? 36 : job.is_featured ? 32 : 28;
       const pin = el("div", `width:${size}px;height:${size}px;background:${color};border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:3px solid white;box-shadow:0 3px 10px rgba(0,0,0,0.35);cursor:pointer;transition:transform 0.15s`);
@@ -483,6 +557,8 @@ export default function MapComponent({
     crew.forEach((member) => {
       const lngLat = toLngLat(member.location);
       if (!lngLat) return;
+      visibleCrewCount += 1;
+      fittedPoints.push(lngLat);
       const base = "width:36px;height:36px;border-radius:50%;border:3px solid #7EC8E3;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.3);background:#050A30;display:flex;align-items:center;justify-content:center;color:white;font-weight:bold;font-size:13px;overflow:hidden";
       const dot = el("div", base);
       dot.setAttribute("data-testid", `map-crew-marker-${member.id}`);
@@ -499,8 +575,22 @@ export default function MapComponent({
       add(new mapApiRef.current.Marker({ element: dot }).setLngLat(lngLat)
         .setPopup(new mapApiRef.current.Popup({ offset: 18, closeButton: true, maxWidth: "240px" }).setDOMContent(crewPopupNode(member, onCrewOffer))));
     });
+    // Automatically frame real job/crew coordinates once, but never override
+    // a later user-location or manual map movement.
+    if (userLngLat) fittedPoints.push(userLngLat);
+    if (!autoFitRef.current && fittedPoints.length && !userLngLat) {
+      const bounds = new mapApiRef.current.LngLatBounds();
+      fittedPoints.forEach(point => bounds.extend(point));
+      map.fitBounds(bounds, { padding: 64, maxZoom: 12, duration: 0 });
+      autoFitRef.current = true;
+    }
+    reportMarkerStats({
+      jobs: visibleJobCount,
+      crew: visibleCrewCount,
+      unlocatedJobs: unlocatedJobCount,
+    });
     return () => { markersRef.current.forEach((m) => m.remove()); markersRef.current = []; };
-  }, [jobs, crew, userLocation, mapReady, distanceFilter, onJobClick, onCrewOffer]);
+  }, [jobs, crew, userLocation, mapReady, distanceFilter, onJobClick, onCrewOffer, reportMarkerStats]);
 
   return (
     <div style={{ height, width: "100%", position: "relative" }}
@@ -516,13 +606,21 @@ export default function MapComponent({
           flyToCoords={flyToCoords}
           onCrewOffer={onCrewOffer}
           fallbackReason={mapError}
+          onMarkerStats={reportMarkerStats}
         />
       ) : (
         <>
           <div ref={mapContainer} style={{ height: "100%", width: "100%" }} />
           {!mapReady && (
             <div className="absolute inset-0 flex items-center justify-center bg-slate-100/90 dark:bg-slate-900/90 text-sm text-slate-600 dark:text-slate-300" role="status" data-testid="map-loading">
-              Loading map…
+              Loading street map…
+            </div>
+          )}
+          {mapReady && (
+            <div className="absolute left-3 top-3 z-10 max-w-[84%] rounded-md bg-white/95 px-2 py-1 text-[11px] text-slate-700 shadow dark:bg-slate-900/95 dark:text-slate-200" data-testid="map-status" aria-live="polite">
+              {basemapError ? `Street tiles issue: ${basemapError}` : "Street map loaded"}
+              {" · "}{markerStats.jobs} job pins · {markerStats.crew} crew pins
+              {markerStats.unlocatedJobs > 0 ? ` · ${markerStats.unlocatedJobs} jobs missing coordinates` : ""}
             </div>
           )}
         </>
