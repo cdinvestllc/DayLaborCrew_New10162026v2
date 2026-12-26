@@ -284,7 +284,7 @@ export default function ContractorDashboard() {
             </div>
           </div>
         )}
-        {!pollingVerified && !user?.is_verified_contractor && (
+        {!pollingVerified && !user?.is_verified_contractor && user?.verification_application_status !== "pending_review" && (
           <div className="mb-4 bg-gradient-to-r from-[#050A30] to-[#0000FF] rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center gap-4" data-testid="get-verified-banner">
             <div className="flex items-center gap-3 flex-1">
               <Shield className="w-8 h-8 text-white flex-shrink-0" />
