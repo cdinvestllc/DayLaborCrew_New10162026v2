@@ -69,7 +69,6 @@ export default function ContractorDashboard() {
   const [offerCrew, setOfferCrew] = useState(null);
   const [loading, setLoading] = useState(true);
   const [userLocation, setUserLocation] = useState(null);
-  const userLocationRef = useRef(null);
   const [flyToCoords, setFlyToCoords] = useState(null);
   const [selectedState, setSelectedState] = useState("");
   const [boostJob, setBoostJob] = useState(null);
@@ -98,7 +97,7 @@ export default function ContractorDashboard() {
       if (crewSearch.transportation) params.append("transportation", crewSearch.transportation);
       if (crewSearch.certification) params.append("certification", crewSearch.certification);
       if (crewSearch.min_rating) params.append("min_rating", crewSearch.min_rating);
-      const origin = userLocationRef.current || user?.location || null;
+      const origin = userLocation || user?.location || null;
       const lat = origin?.lat ?? user?.lat;
       const lng = origin?.lng ?? user?.lng;
       if (lat !== undefined && lat !== null && lng !== undefined && lng !== null) {
@@ -109,14 +108,13 @@ export default function ContractorDashboard() {
       const res = await axios.get(`${API}/users/crew?${params}`);
       setCrew(Array.isArray(res.data) ? res.data : []);
     } catch (e) { console.error(e); }
-  }, [crewSearch, user?.location?.lat, user?.location?.lng, user?.lat, user?.lng]);
+  }, [crewSearch, userLocation?.lat, userLocation?.lng, user?.location?.lat, user?.location?.lng, user?.lat, user?.lng]);
 
   useEffect(() => {
     const init = async () => {
       setLoading(true);
       await Promise.all([
         fetchJobs(),
-        fetchCrew(),
         axios.get(`${API}/public/services`)
           .then(response => setServiceCatalog(response.data || []))
           .catch(error => {
@@ -127,18 +125,19 @@ export default function ContractorDashboard() {
       setLoading(false);
     };
     init();
-    // Auto get location
-    navigator.geolocation?.getCurrentPosition(pos => {
-      const location = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-      userLocationRef.current = location;
-      setUserLocation(location);
-      fetchCrew();
-    }, () => {
-      // Permission is optional; profile service-area coordinates remain the search fallback.
-    }, { enableHighAccuracy: false, maximumAge: 300000, timeout: 8000 });
     // Fetch verified contractor fee
     axios.get(`${API}/payments/verified-contractor/fee`).then(r => { setVerifiedFee(r.data.fee); setVerifiedSalesEnabled(Boolean(r.data.sales_enabled)); }).catch(() => {});
-  }, [fetchJobs, fetchCrew]);
+  }, [fetchJobs]);
+
+  // Search refreshes only the Pro list; it does not reload the job board or Service Catalog.
+  useEffect(() => { fetchCrew(); }, [fetchCrew]);
+
+  // Ask once for foreground location. Profile service-area coordinates remain the fallback.
+  useEffect(() => {
+    navigator.geolocation?.getCurrentPosition(pos => {
+      setUserLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+    }, () => {}, { enableHighAccuracy: false, maximumAge: 300000, timeout: 8000 });
+  }, [user?.id]);
 
   // Poll verified contractor payment status when redirected back
   useEffect(() => {
