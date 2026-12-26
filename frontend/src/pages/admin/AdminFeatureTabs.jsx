@@ -261,7 +261,7 @@ function JobsTab() {
 function ServiceCatalogTab() {
   const emptyDraft = {
     name: "", description: "", category: "General Services", icon: "🛠️",
-    icon_image_url: "", slug: "", application_fee: "2.50",
+    icon_image_url: "", slug: "", aliases: "", application_fee: "2.50",
     job_request_fee: "7.50", sort_order: 100,
   };
   const [services, setServices] = useState([]);
@@ -303,6 +303,7 @@ function ServiceCatalogTab() {
       icon: draft.icon.trim() || "🛠️",
       icon_image_url: draft.icon_image_url.trim() || null,
       slug: draft.slug.trim() || undefined,
+      aliases: draft.aliases.split(",").map(item => item.trim()).filter(Boolean),
       application_fee_cents: Math.round(applicationFee * 100),
       job_request_fee_cents: Math.round(jobRequestFee * 100),
       sort_order: Number(draft.sort_order) || 100,
@@ -334,6 +335,7 @@ function ServiceCatalogTab() {
       icon: service.icon || "🛠️",
       icon_image_url: service.icon_image_url || "",
       slug: service.slug || "",
+      aliases: (service.aliases || []).join(", "),
       application_fee: (Number(service.application_fee_cents ?? 250) / 100).toFixed(2),
       job_request_fee: (Number(service.job_request_fee_cents ?? 750) / 100).toFixed(2),
       sort_order: service.sort_order ?? 100,
@@ -404,6 +406,11 @@ function ServiceCatalogTab() {
             Slug (optional; auto-generated from name)
             <input maxLength={100} value={draft.slug} onChange={e => updateDraft("slug", e.target.value)}
               placeholder="fence-installation" className="mt-1 w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2.5 text-sm dark:bg-slate-800 dark:text-white" data-testid="service-slug-input" />
+          </label>
+          <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+            Search aliases (comma separated)
+            <input maxLength={500} value={draft.aliases} onChange={e => updateDraft("aliases", e.target.value)}
+              placeholder="Fence repair, fencing" className="mt-1 w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2.5 text-sm dark:bg-slate-800 dark:text-white" data-testid="service-aliases-input" />
           </label>
           <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
             Sort order
