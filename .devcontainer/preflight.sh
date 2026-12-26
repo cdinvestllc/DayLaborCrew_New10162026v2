@@ -37,6 +37,7 @@ check "Chromium" chromium --version
 check "FFmpeg" ffmpeg -version
 check "MongoDB replica primary" .venv/bin/python .devcontainer/check-mongo.py
 check "Python dependency consistency" uv pip check --python .venv/bin/python
+check "MongoDB async driver import" .venv/bin/python -c 'from motor.motor_asyncio import AsyncIOMotorClient; import motor, pymongo; print("Motor "+motor.version+" / PyMongo "+pymongo.version)'
 check "Frontend dependencies" test -d frontend/node_modules
 check "Frontend lockfile v3" node -e 'const p=require("./frontend/package-lock.json"); if(p.lockfileVersion!==3) process.exit(1); console.log("lockfileVersion "+p.lockfileVersion)'
 check "No backend .env" bash -c '! test -f backend/.env'
