@@ -81,6 +81,16 @@ async def build_user_view(target: dict, viewer: dict | None, include_coords: boo
     view = {k: target.get(k) for k in PUBLIC_FIELDS if k in target}
     view["display_name"] = target.get("username") if target.get("display_name_mode") == "username" else target.get("name")
     view.setdefault("portfolio", [])
+    # Expose only a boolean promotion marker; never publish the boost expiry timestamp.
+    view["is_profile_boosted"] = False
+    boost_expiry = target.get("profile_boost_expires_at") if target.get("role") == "crew" else None
+    if boost_expiry:
+        try:
+            parsed_boost_expiry = datetime.fromisoformat(str(boost_expiry).replace("Z", "+00:00"))
+            parsed_boost_expiry = parsed_boost_expiry if parsed_boost_expiry.tzinfo else parsed_boost_expiry.replace(tzinfo=timezone.utc)
+            view["is_profile_boosted"] = parsed_boost_expiry > datetime.now(timezone.utc)
+        except (TypeError, ValueError):
+            view["is_profile_boosted"] = False
     now = datetime.now(timezone.utc)
     for badge_field, expiry_field in (("is_verified_worker", "verified_worker_expires_at"), ("is_verified_contractor", "verified_expires_at")):
         expiry = target.get(expiry_field)
