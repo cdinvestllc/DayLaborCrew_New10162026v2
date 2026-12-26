@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
+import ServiceCatalogPicker from "../components/ServiceCatalogPicker";
 import { toast } from "sonner";
 import axios from "axios";
 import { Eye, EyeOff, Briefcase, Users, ArrowLeft, CheckCircle } from "lucide-react";
@@ -32,11 +33,13 @@ export default function AuthPage() {
   const [resetToken, setResetToken] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [resetDone, setResetDone] = useState(false);
-  const [trades, setTrades] = useState([]);
+  const [services, setServices] = useState([]);
+  const [selectedServiceIds, setSelectedServiceIds] = useState([]);
+  const [primaryServiceId, setPrimaryServiceId] = useState(null);
 
   const [form, setForm] = useState({
     email: "", password: "", name: "", phone: "",
-    company_name: "", referral_code_used: "", trade: ""
+    company_name: "", referral_code_used: ""
   });
 
   const update = (k, v) => setForm(f => ({ ...f, [k]: v }));
@@ -53,8 +56,8 @@ export default function AuthPage() {
       setResetToken(token);
       setResetMode(true);
     }
-    // Fetch trades from backend
-    axios.get(`${API}/public/trades`).then(r => setTrades(r.data || [])).catch(() => {});
+    // Fetch the single canonical Service Catalog for every account role.
+    axios.get(`${API}/public/services`).then(r => setServices(r.data || [])).catch(() => {});
     // Fetch CMS login message
     axios.get(`${API}/public/settings`).then(r => {
       if (r.data?.login_message) setLoginMessage(r.data.login_message);
@@ -104,6 +107,9 @@ export default function AuthPage() {
     if (mode === "register" && !agreedToTerms) {
       return toast.error("You must agree to the Terms and Conditions to register.");
     }
+    if (mode === "register" && selectedServiceIds.length === 0) {
+      return toast.error("Choose at least one service from the Service Catalog.");
+    }
     setLoading(true);
     try {
       if (mode === "login") {
@@ -116,9 +122,14 @@ export default function AuthPage() {
         if (!form.name.trim()) { toast.error("Name is required"); return; }
         const pwError = passwordError(form.password);
         if (pwError) { toast.error(pwError); return; }
-        const payload = { ...form, role, agreed_to_terms: agreedToTerms };
+        const payload = {
+          ...form,
+          role,
+          service_ids: selectedServiceIds,
+          primary_service_id: primaryServiceId || selectedServiceIds[0] || null,
+          agreed_to_terms: agreedToTerms,
+        };
         if (role !== "contractor") delete payload.company_name;
-        if (role !== "crew") delete payload.trade;
         const user = await register(payload);
         toast.success(`Welcome to TheDayLaborers, ${user.name}! Your 30-day trial has started.`);
         if (user.role === "crew") navigate("/crew/dashboard");
@@ -352,18 +363,20 @@ export default function AuthPage() {
                   placeholder="+1 (555) 000-0000" data-testid="reg-phone-input" />
               </div>
             )}
-            {mode === "register" && role === "crew" && (
-              <div>
-                <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1.5">Primary Trade</label>
-                <select value={form.trade} onChange={e => update("trade", e.target.value)}
-                  className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
-                  data-testid="reg-trade-select">
-                  <option value="">Select a trade</option>
-                  {trades.length > 0
-                    ? trades.map(t => <option key={t.id} value={t.name}>{t.name}</option>)
-                    : ["Carpentry","Electrical","Plumbing","Painting","General Labor","HVAC","Roofing","Masonry"].map(t => <option key={t} value={t}>{t}</option>)
-                  }
-                </select>
+            {mode === "register" && (
+              <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-4">
+                <ServiceCatalogPicker
+                  services={services}
+                  value={selectedServiceIds}
+                  onChange={setSelectedServiceIds}
+                  primaryId={primaryServiceId}
+                  onPrimaryChange={setPrimaryServiceId}
+                  title={role === "crew" ? "What skills, trades, and services do you provide?" : "What services are relevant to your work or projects?"}
+                  description={role === "crew"
+                    ? "Choose all services you can perform. These selections will populate your worker profile."
+                    : "Choose the services your business provides or commonly needs. You can update these later."}
+                  testId="registration-service-picker"
+                />
               </div>
             )}
             <div>
