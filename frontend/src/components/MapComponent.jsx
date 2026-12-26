@@ -159,6 +159,7 @@ export default function MapComponent({
         });
 
         mapRef.current = map;
+        let didLoad = false;
 
         // Navigation controls (zoom in/out + compass)
         map.addControl(new mapApiRef.current.NavigationControl({ showCompass: true, showZoom: true }), "top-right");
@@ -172,6 +173,7 @@ export default function MapComponent({
 
         map.on("load", () => {
           if (disposed) return;
+          didLoad = true;
           setMapReady(true);
           setMapError("");
           // The dashboard grid can finish sizing after MapLibre initializes.
@@ -180,7 +182,7 @@ export default function MapComponent({
         map.on("error", (e) => {
           // OSM can throttle individual tiles; keep the map usable in that case.
           if (e?.error?.status === 429) return;
-          if (!disposed && !mapReady) {
+          if (!disposed && !didLoad) {
             const detail = e?.error?.message || "Map tiles could not be loaded";
             console.error("MapLibre reported an initialization error", e?.error || e);
             setMapError(detail);
