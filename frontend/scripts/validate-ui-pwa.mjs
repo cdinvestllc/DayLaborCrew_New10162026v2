@@ -36,6 +36,8 @@ const authPage = read("src/pages/AuthPage.jsx");
 const authContext = read("src/contexts/AuthContext.jsx");
 const facebookAuth = read("src/lib/facebookAuth.js");
 const frontendEnvExample = read(".env.example");
+const profileBoost = read("src/components/ProfileBoostCard.jsx");
+const publicProfile = read("src/pages/PublicProfilePage.jsx");
 const landing = read("src/pages/LandingPage.jsx");
 const styles = read("src/App.css");
 const componentTokens = read("src/index.css");
@@ -67,6 +69,9 @@ check("Message notification preferences are visible in app settings and persiste
 check("Facebook login and signup use the existing role, terms, and Service Catalog registration choices", authPage.includes("facebook-login-btn") && authPage.includes("selectedServiceIds") && authPage.includes("agreed_to_terms") && authPage.includes("facebookLogin"));
 check("Facebook SDK requests only public_profile and email and never exposes the app secret", facebookAuth.includes("public_profile,email") && !authPage.includes("FACEBOOK_APP_SECRET") && !facebookAuth.includes("FACEBOOK_APP_SECRET") && frontendEnvExample.includes("VITE_FACEBOOK_APP_ID"));
 check("Facebook identity linking is available to authenticated users in App Settings", authContext.includes("/auth/facebook/link") && appSettings.includes("connect-facebook-btn") && appSettings.includes("getAuthIdentities"));
+check("Pro profile boost is wallet-funded, retry-safe, and surfaced on the user's profile", profileBoost.includes("/wallet/profile-boost") && profileBoost.includes("Idempotency-Key") && profileBoost.includes("wallet balance") && profileBoost.includes("Boost my profile") && read("src/pages/ProfilePage.jsx").includes("<ProfileBoostCard />"));
+check("Boosted Pros are identified in client search and public profiles", contractor.includes("is_profile_boosted") && contractor.includes("crew-search-certification") && contractor.includes("Best Matches") && publicProfile.includes("public-profile-boosted-badge"));
+check("Administrator can configure Pro profile boost price and duration", adminFeatures.includes("profile-boost-price-input") && adminFeatures.includes("profile-boost-duration-input"));
 check("Contractor dashboard uses shared navigation and map component", /<Navbar/.test(contractor) && /MapComponent/.test(contractor));
 check("MapLibre primary and true Leaflet no-WebGL fallback use OpenFreeMap vector tiles", mapComponent.includes("https://tiles.openfreemap.org/styles/liberty") && mapComponent.includes("https://tiles.openfreemap.org/planet/latest/{z}/{x}/{y}.pbf") && mapComponent.includes('import("leaflet.vectorgrid")') && mapComponent.includes("L.vectorGrid.protobuf") && mapComponent.includes("rendererFactory: L.svg.tile") && mapComponent.includes("without MapLibre or require WebGL") && !mapComponent.includes("@maplibre/maplibre-gl-leaflet") && !mapComponent.includes("tile.openstreetmap.org") && packageConfig.dependencies?.["leaflet.vectorgrid"] === "^1.3.0" && leafletVectorGridLock?.version === "1.3.0");
 check("Locked MapLibre v6 uses its explicit Vite worker URL", packageConfig.dependencies?.["maplibre-gl"] === "^6.23.1" && lockRootDependencies["maplibre-gl"] === "^6.23.1" && maplibreLock?.version?.startsWith("6.") && maplibreEngine.includes('import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url"') && maplibreEngine.includes("setWorkerUrl(workerUrl)"));
