@@ -1061,7 +1061,7 @@ async def delete_message(thread_id: str, request: Request, admin: dict = Depends
 
 @router.get("/verified-contractors")
 async def list_verified_contractors(admin: dict = Depends(require_admin), state: str = None, trade: str = None, limit: int = 100):
-    query: dict = {"role": "contractor", "is_verified_contractor": True}
+    query: dict = {"role": "contractor", "$or": [{"is_verified_contractor": True}, {"verification_application_status": "pending_review"}]}
     if state:
         query["location.state"] = {"$regex": state, "$options": "i"}
     if trade:
@@ -1080,13 +1080,32 @@ async def set_verified_contractor(user_id: str, request: Request, admin: dict = 
     if not user:
         raise HTTPException(status_code=404, detail="Contractor not found")
 
+    now = datetime.now(timezone.utc)
+    pending_application = user.get("verification_application_status") == "pending_review"
+    if is_verified and pending_application:
+        if user.get("verification_payment_status") != "paid":
+            raise HTTPException(status_code=409, detail="A paid application awaiting review is required before approval")
+        if body.get("review_attestation") is not True:
+            raise HTTPException(status_code=400, detail="Admin review attestation is required")
+        if os.environ.get("VERIFIED_BADGE_IDENTITY_REVIEW_ENABLED", "false").lower() != "true":
+            raise HTTPException(status_code=503, detail="Verified Badge approval is locked until the identity-review process is enabled")
     update_fields: dict = {"is_verified_contractor": is_verified}
     if not is_verified:
-        update_fields["verified_revoked_at"] = datetime.now(timezone.utc).isoformat()
+        update_fields["verified_revoked_at"] = now.isoformat()
         update_fields["verified_revoke_note"] = revoke_note
+        if pending_application and user.get("verification_payment_status") == "paid":
+            update_fields["verification_application_status"] = "rejected"
+            update_fields["verification_refund_required"] = True
+        elif pending_application:
+            update_fields["verification_application_status"] = "rejected"
     else:
-        update_fields["verified_at"] = datetime.now(timezone.utc).isoformat()
+        update_fields["verified_at"] = now.isoformat()
         update_fields.pop("verified_revoked_at", None)
+        if pending_application:
+            update_fields["verified_expires_at"] = (now + timedelta(days=365)).isoformat()
+            update_fields["verification_application_status"] = "approved"
+            update_fields["verification_reviewed_at"] = now.isoformat()
+            update_fields["verification_reviewed_by"] = admin["id"]
 
     await db.users.update_one({"id": user_id}, {"$set": update_fields})
 
