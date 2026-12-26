@@ -17,6 +17,7 @@ import BoostJobModal from "../components/BoostJobModal";
 import OfferCrewModal from "../components/OfferCrewModal";
 import AddressAutocomplete from "../components/AddressAutocomplete";
 import JobMediaInputs from "../components/JobMediaInputs";
+import ServiceCatalogPicker from "../components/ServiceCatalogPicker";
 import { US_STATES } from "../lib/usStates";
 import SafeImage from "../components/SafeImage";
 import { resolveImageUrl } from "../lib/media";
@@ -63,6 +64,7 @@ export default function ContractorDashboard() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [jobs, setJobs] = useState([]);
   const [crew, setCrew] = useState([]);
+  const [serviceCatalog, setServiceCatalog] = useState([]);
   const [crewSearch, setCrewSearch] = useState({ name: "", trade: "" });
   const [showJobForm, setShowJobForm] = useState(false);
   const [ratingJob, setRatingJob] = useState(null);
@@ -77,7 +79,7 @@ export default function ContractorDashboard() {
   const [verifiedLoading, setVerifiedLoading] = useState(false);
   const [pollingVerified, setPollingVerified] = useState(false);
   const [jobForm, setJobForm] = useState({
-    title: "", description: "", task_type: "short_shift", trade: "", crew_needed: 1,
+    title: "", description: "", task_type: "short_shift", service_id: "", crew_needed: 1,
     start_time: "", end_time: "", pay_rate: "", address: "", is_emergency: false, lat: null, lng: null, city: "", state: "", images: []
   });
   const [jobPostRequestKey, setJobPostRequestKey] = useState(() => window.crypto?.randomUUID?.() || String(Date.now()) + "-" + String(Math.random()));
@@ -102,7 +104,11 @@ export default function ContractorDashboard() {
   useEffect(() => {
     const init = async () => {
       setLoading(true);
-      await Promise.all([fetchJobs(), fetchCrew()]);
+      await Promise.all([
+        fetchJobs(),
+        fetchCrew(),
+        axios.get(`${API}/public/services`).then(response => setServiceCatalog(response.data || [])),
+      ]);
       setLoading(false);
     };
     init();
@@ -170,15 +176,18 @@ export default function ContractorDashboard() {
       return toast.error("End time must be after start time");
     }
     try {
+      const service = serviceCatalog.find(item => item.id === jobForm.service_id);
+      if (!service) return toast.error("Choose an active service from the Service Catalog.");
       await axios.post(`${API}/jobs/`, {
         ...jobForm,
+        trade: undefined,
         crew_needed: Number(jobForm.crew_needed),
         pay_rate: Number(jobForm.pay_rate)
       }, { headers: { "Idempotency-Key": jobPostRequestKey } });
-      toast.success("Job posted! $7.50 was deducted from your wallet. Workers will be notified instantly.");
+      toast.success(`Job posted! ${(service.job_request_fee_cents / 100).toFixed(2)} was deducted from your wallet. Workers will be notified instantly.`);
       setJobPostRequestKey(window.crypto?.randomUUID?.() || String(Date.now()) + "-" + String(Math.random()));
       setShowJobForm(false);
-      setJobForm({ title: "", description: "", task_type: "short_shift", trade: "", crew_needed: 1, start_time: "", end_time: "", pay_rate: "", address: "", is_emergency: false, lat: null, lng: null, city: "", state: "", images: [] });
+      setJobForm({ title: "", description: "", task_type: "short_shift", service_id: "", crew_needed: 1, start_time: "", end_time: "", pay_rate: "", address: "", is_emergency: false, lat: null, lng: null, city: "", state: "", images: [] });
       fetchJobs();
     } catch (e) {
       toast.error(e?.response?.data?.detail || "Failed to post job");
@@ -493,7 +502,13 @@ export default function ContractorDashboard() {
             <button onClick={() => setShowJobForm(false)} className="absolute top-4 right-4 text-slate-400 hover:text-slate-600"><X className="w-5 h-5" /></button>
             <h2 className="font-extrabold text-[#050A30] dark:text-white text-xl mb-1" style={{ fontFamily: "Manrope, sans-serif" }}>{t("Post a Job" )}</h2>
             <p className="text-slate-500 text-sm mb-2">{t("Workers will be notified in real-time" )}</p>
-            <p className="text-sm font-semibold text-amber-700 dark:text-amber-300 mb-5">A $7.50 job-posting fee will be deducted from your wallet when you publish.</p>
+            <p className="text-sm font-semibold text-amber-700 dark:text-amber-300 mb-5">
+              {(() => {
+                const selected = serviceCatalog.find(item => item.id === jobForm.service_id);
+                const fee = selected ? selected.job_request_fee_cents : 750;
+                return `A ${(fee / 100).toFixed(2)} job-posting fee will be deducted from your wallet when you publish.`;
+              })()}
+            </p>
 
             <form onSubmit={createJob} className="space-y-4">
               <div className="flex gap-2 mb-2">
@@ -546,11 +561,16 @@ export default function ContractorDashboard() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">{t("Category of help *")}</label>
-                  <select required value={jobForm.trade} onChange={e => updateForm("trade", e.target.value)}
+                  <select required value={jobForm.service_id} onChange={e => updateForm("service_id", e.target.value)}
                     className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
-                    data-testid="job-trade-select">
-                    <option value="">{t("Choose a category")}</option>
-                    {TRADES.map(t => <option key={t} value={t.toLowerCase()}>{t}</option>)}
+                    data-testid="job-service-select">
+                    <option value="">{t("Choose a service category")}</option>
+                    {[...new Set(serviceCatalog.map(item => item.category || "General Services"))].map(category => (
+                      <optgroup key={category} label={category}>
+                        {serviceCatalog.filter(item => (item.category || "General Services") === category && item.is_active !== false)
+                          .map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                      </optgroup>
+                    ))}
                   </select>
                 </div>
                 <div>
