@@ -1,0 +1,16 @@
+{
+  "id": "/app/client",
+  "name": "DayLaborCrew",
+  "short_name": "DayLaborCrew",
+  "description": "Find and connect with local daily laborers and professional crews.",
+  "start_url": "/contractor/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#0B1D36",
+  "background_color": "#0B1D36",
+  "categories": ["business", "productivity"],
+  "icons": [
+    { "src": "/daylaborcrew-mark.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
