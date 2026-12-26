@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 import logging
 from auth import limiter
 from utils.geocoding import valid_coords, distance_between, autocomplete_address
-from utils.profile_view import build_user_view, user_coords
+from utils.profile_view import build_user_view, user_coords, rating_breakdown
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -397,6 +397,7 @@ async def get_public_profile(user_id: str, viewer: Optional[dict] = Depends(get_
     from utils.profile_view import reputation
     view = await build_user_view(user, viewer, include_coords=False)
     view["reputation"] = await reputation(user)
+    view["rating_breakdown"] = await rating_breakdown(user_id)
     view["recent_ratings"] = await db.ratings.find({"rated_id": user_id, "hidden": {"$ne": True}},
                                                    {"_id": 0, "stars": 1, "review": 1, "created_at": 1}).sort("created_at", -1).to_list(5)
     return view
