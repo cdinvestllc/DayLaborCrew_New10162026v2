@@ -514,31 +514,31 @@ export default function ContractorDashboard() {
               </section>
 
               <div>
-                <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">{t("Job Title *" )}</label>
+                <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">{t("What do you need help with? *")}</label>
                 <input type="text" required value={jobForm.title} onChange={e => updateForm("title", e.target.value)}
                   className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
-                  placeholder="e.g. Framing Crew Needed" data-testid="job-title-input" />
+                  placeholder="e.g. Help with a garage cleanout" data-testid="job-title-input" />
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">{t("Description *" )}</label>
+                <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">{t("Tell us what needs to be done *")}</label>
                 <textarea required minLength={10} value={jobForm.description} onChange={e => updateForm("description", e.target.value)} rows={3}
                   className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
-                  placeholder="Describe the work..." data-testid="job-desc-input" />
+                  placeholder="Describe the task and anything workers should know..." data-testid="job-desc-input" />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">{t("Trade *" )}</label>
+                  <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">{t("Category of help *")}</label>
                   <select required value={jobForm.trade} onChange={e => updateForm("trade", e.target.value)}
                     className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
                     data-testid="job-trade-select">
-                    <option value="">{t("Select trade" )}</option>
+                    <option value="">{t("Choose a category")}</option>
                     {TRADES.map(t => <option key={t} value={t.toLowerCase()}>{t}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">{t("Crew Needed *" )}</label>
+                  <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">{t("How many people do you need? *")}</label>
                   <input type="number" min="1" max="50" required value={jobForm.crew_needed} onChange={e => updateForm("crew_needed", e.target.value)}
                     className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
                     data-testid="job-crew-needed-input" />
@@ -547,13 +547,13 @@ export default function ContractorDashboard() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">{t("Start Date/Time *" )}</label>
+                  <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">{t("When do you need help? *")}</label>
                   <input type="datetime-local" required value={jobForm.start_time} onChange={e => updateForm("start_time", e.target.value)}
                     className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
                     data-testid="job-start-time-input" />
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">{t("End Date/Time" )}</label>
+                  <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">{t("When should the work end? (optional)")}</label>
                   <input type="datetime-local" value={jobForm.end_time}
                     min={jobForm.start_time}
                     onChange={e => updateForm("end_time", e.target.value)}
@@ -564,13 +564,13 @@ export default function ContractorDashboard() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">{t("Pay Rate ($/hr) *" )}</label>
+                  <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">{t("Pay per hour ($) *")}</label>
                   <input type="number" min="1" step="0.50" required value={jobForm.pay_rate} onChange={e => updateForm("pay_rate", e.target.value)}
                     className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
                     placeholder="25.00" data-testid="job-pay-rate-input" />
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">{t("Job Location *" )}</label>
+                  <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">{t("Where is the help needed? *")}</label>
                   <AddressAutocomplete required value={jobForm.address} testId="job-address-input" placeholder="123 Main St, Miami, FL"
                     onChange={v => setJobForm(f => ({ ...f, address: v, lat: null, lng: null }))}
                     onSelect={({ address, lat, lng, city, state }) => setJobForm(f => ({ ...f, address, lat, lng, city, state }))} />
@@ -591,7 +591,7 @@ export default function ContractorDashboard() {
                 <button type="submit"
                   className="flex-[2] bg-[#0000FF] text-white py-3 rounded-xl font-bold hover:bg-blue-700 transition-colors"
                   data-testid="submit-job-btn">
-                  Post Job Now
+                  Post Request
                 </button>
               </div>
             </form>
