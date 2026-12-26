@@ -147,18 +147,54 @@ export default function CrewDashboard() {
   const [selectedState, setSelectedState] = useState("");
   const [flyToCoords, setFlyToCoords] = useState(null);
   const [gettingLocation, setGettingLocation] = useState(false);
+  const [verifiedFee, setVerifiedFee] = useState(19.99);
+  const [verifiedSalesEnabled, setVerifiedSalesEnabled] = useState(false);
   const [verifiedLoading, setVerifiedLoading] = useState(false);
+  const [pollingVerified, setPollingVerified] = useState(false);
 
   const profileComplete = user?.name && user?.trade && user?.phone && (user?.skills?.length > 0);
-  const applyForVerifiedBadge = async () => {
+  useEffect(() => {
+    axios.get(`${API}/payments/verified-contractor/fee`)
+      .then(r => { setVerifiedFee(Number(r.data.worker_fee || 19.99)); setVerifiedSalesEnabled(Boolean(r.data.sales_enabled)); })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const sessionId = searchParams.get("verified_session_id");
+    if (!sessionId) return;
+    let attempts = 0;
+    let active = true;
+    setPollingVerified(true);
+    const poll = async () => {
+      try {
+        const res = await axios.get(`${API}/payments/verified-contractor/status/${sessionId}`);
+        if (res.data.payment_status === "paid") {
+          if (!active) return;
+          toast.success("Payment received. Your Verified Badge application is awaiting review.");
+          await refreshUser?.();
+          setPollingVerified(false);
+          setSearchParams(params => { const next = new URLSearchParams(params); next.delete("verified_session_id"); return next; });
+          return;
+        }
+      } catch {}
+      attempts += 1;
+      if (attempts < 6 && active) window.setTimeout(poll, 2000);
+      else if (active) {
+        setPollingVerified(false);
+        toast.error("Payment status is not confirmed yet. Please refresh and check again.");
+      }
+    };
+    poll();
+    return () => { active = false; };
+  }, [searchParams, setSearchParams, refreshUser]);
+
+  const startVerifiedCheckout = async () => {
     setVerifiedLoading(true);
     try {
-      const res = await axios.post(`${API}/users/verified-badge/apply`);
-      if (res.data.user) await refreshUser?.();
-      toast.success(res.data.message || "Your free application was submitted.");
+      const res = await axios.post(`${API}/payments/verified-contractor/create-session`, { origin_url: window.location.origin });
+      window.location.href = res.data.url;
     } catch (e) {
-      toast.error(e?.response?.data?.detail || "Could not submit your application");
-    } finally {
+      toast.error(e?.response?.data?.detail || "Could not start verification checkout");
       setVerifiedLoading(false);
     }
   };
@@ -335,8 +371,13 @@ export default function CrewDashboard() {
       <Navbar />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-        {/* Free Verified Badge application; approval remains identity-evidence gated */}
-        {user?.is_verified_worker ? (
+        {/* Paid Verified Badge: identity/profile review, separate from background screening */}
+        {pollingVerified ? (
+          <div className="rounded-xl border border-blue-200 bg-blue-50 dark:bg-blue-950/40 dark:border-blue-800 p-4 mb-4 flex items-center gap-3" data-testid="worker-verification-polling">
+            <ShieldCheck className="w-5 h-5 text-blue-600" />
+            <p className="text-sm text-blue-800 dark:text-blue-200">Confirming your payment and submitting your application...</p>
+          </div>
+        ) : user?.is_verified_worker ? (
           <div className="rounded-xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/30 dark:border-emerald-800 p-4 mb-4 flex items-center gap-3" data-testid="worker-verified-banner">
             <CheckCircle className="w-6 h-6 text-emerald-600" />
             <div>
@@ -349,7 +390,7 @@ export default function CrewDashboard() {
             <Clock className="w-6 h-6 text-amber-600" />
             <div>
               <p className="font-bold text-amber-800 dark:text-amber-200">{t("Your Verified Badge application is under review")}</p>
-              <p className="text-xs text-amber-700 dark:text-amber-300">{t("Your free application is recorded. Identity verification must be completed before approval.")}</p>
+              <p className="text-xs text-amber-700 dark:text-amber-300">{t("Payment received. Your badge appears only after DayLaborCrew completes its review.")}</p>
             </div>
           </div>
         ) : (
@@ -358,10 +399,10 @@ export default function CrewDashboard() {
               <p className="font-extrabold text-white flex items-center gap-2"><ShieldCheck className="w-5 h-5" /> {t("Get your Verified Badge")}</p>
               <p className="text-xs text-blue-100 mt-1">{t("Show clients that DayLaborCrew reviewed your account and profile. This is separate from a background check and approval is not automatic.")}</p>
             </div>
-            <button onClick={applyForVerifiedBadge} disabled={verifiedLoading}
+            <button onClick={startVerifiedCheckout} disabled={verifiedLoading || !verifiedSalesEnabled}
               className="rounded-xl bg-white text-[#0000FF] px-4 py-2.5 text-sm font-extrabold disabled:opacity-60"
               data-testid="worker-get-verified-button">
-              {verifiedLoading ? t("Submitting...") : t("Apply for Free")}
+              {verifiedLoading ? "Loading..." : verifiedSalesEnabled ? `${t("Apply")} — ${verifiedFee.toFixed(2)} / year` : t("Verified Badge — Opening Soon")}
             </button>
           </div>
         )}
