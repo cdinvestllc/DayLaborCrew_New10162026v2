@@ -4,7 +4,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { useLanguage } from "../contexts/LanguageContext";
 import Navbar from "../components/Navbar";
 import axios from "axios";
-import { Star, MapPin, Briefcase, Copy, Check, ArrowLeft, Send, Shield, Lock, Truck, ShieldCheck, MessageSquare, Globe, Users, Clock } from "lucide-react";
+import { Star, MapPin, Briefcase, Copy, Check, ArrowLeft, Send, Shield, Lock, Truck, ShieldCheck, MessageSquare, Globe, Users, Clock, Zap } from "lucide-react";
 import OfferCrewModal from "../components/OfferCrewModal";
 import { CertificationsList } from "../components/Certifications";
 import TrustCard from "../components/TrustCard";
@@ -144,6 +144,11 @@ export default function PublicProfilePage() {
                   </h1>
                   <p className="text-[#0000FF] font-semibold capitalize text-sm">{profile.trade || profile.role}</p>
                   <span className="inline-block mt-1 px-2 py-0.5 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 capitalize">{profile.role}</span>
+                  {profile.is_profile_boosted && (
+                    <span className="inline-flex items-center gap-1 mt-2 ml-1 px-2 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200" data-testid="public-profile-boosted-badge">
+                      <Zap className="w-3.5 h-3.5" /> Boosted Pro
+                    </span>
+                  )}
                   {(profile.is_verified_worker || profile.is_verified_contractor) && (
                     <div>
                       <span title="DayLaborCrew reviewed this account and profile information. This is not a background check."
