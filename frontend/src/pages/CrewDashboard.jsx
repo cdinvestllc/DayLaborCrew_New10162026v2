@@ -290,7 +290,9 @@ export default function CrewDashboard() {
       toast.error(t("You already have a job scheduled that overlaps with this time slot."));
       return;
     }
-    if (!window.confirm("Applying to this job costs $2.50 from your wallet. The fee provides access to this job connection and does not guarantee hiring. Continue?")) return;
+    const applicationFeeCents = Number(job?.application_fee_cents ?? 250);
+    const applicationFee = `${(applicationFeeCents / 100).toFixed(2)}`;
+    if (!window.confirm(`Applying to this job costs ${applicationFee} from your wallet. The fee provides access to this job connection and does not guarantee hiring. Continue?`)) return;
     try {
       await axios.post(`${API}/wallet/applications/${jobId}`, {}, {
         headers: { "Idempotency-Key": `job-application-${user.id}-${jobId}` }
@@ -701,7 +703,7 @@ export default function CrewDashboard() {
                     className="flex-1 bg-[#0000FF] text-white py-3 rounded-xl font-bold hover:bg-blue-700 transition-colors"
                     data-testid="modal-accept-job"
                   >
-                    Apply — $2.50
+                    Apply — ${(Number(selectedJob.application_fee_cents ?? 250) / 100).toFixed(2)}
                   </button>
                 )}
                 <button
