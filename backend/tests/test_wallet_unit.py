@@ -58,7 +58,7 @@ def fake_wallet(monkeypatch, balance):
 def test_worker_application_debits_exactly_250_cents(monkeypatch):
     from routes import wallet_routes
     wallet, accounts, ledger = fake_wallet(monkeypatch, 1000)
-    jobs = Collection([{"id": "job-1", "status": "open", "contractor_id": "client"}])
+    jobs = Collection([{"id": "job-1", "status": "open", "contractor_id": "client", "wallet_post_paid": True}])
     applications = Collection()
     monkeypatch.setattr(wallet_routes, "db", types.SimpleNamespace(jobs=jobs, job_applications=applications))
     async def debit(*args, **kwargs):
@@ -77,7 +77,7 @@ def test_insufficient_wallet_balance_declines_without_negative_balance(monkeypat
             reference_id="job-1", idempotency_key="request-0002"))
     assert exc.value.status_code == 402
     assert accounts.docs[0]["balance_cents"] == 100
-    assert ledger.docs[0]["status"] == "declined"
+    assert ledger.docs == []  # transaction abort leaves no half-written pending entry
 
 def test_duplicate_debit_is_idempotent(monkeypatch):
     wallet, accounts, ledger = fake_wallet(monkeypatch, 500)
