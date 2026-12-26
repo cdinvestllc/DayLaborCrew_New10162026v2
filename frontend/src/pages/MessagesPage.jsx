@@ -26,7 +26,7 @@ function ProfilePanel({ profile, isSpanish }) {
         <div className="min-w-0">
           <div className="font-bold text-slate-900 dark:text-white break-words">{name}</div>
           <div className="text-xs text-slate-500">{label}</div>
-          <div className={`text-xs mt-1 ${profile.is_online ? "text-emerald-600" : "text-slate-400"}`}>{profile.is_online ? (isSpanish ? "En línea" : "Online now") : (isSpanish ? "Desconectado" : "Offline")}</div>
+          {profile.is_online != null && <div className={`text-xs mt-1 ${profile.is_online ? "text-emerald-600" : "text-slate-400"}`}>{profile.is_online ? (isSpanish ? "En línea" : "Online now") : (isSpanish ? "Desconectado" : "Offline")}</div>}
         </div>
       </div>
       {profile.trade && <div className="text-sm font-semibold text-sky-700 dark:text-sky-300">{profile.trade}</div>}
