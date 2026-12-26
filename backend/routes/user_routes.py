@@ -491,16 +491,32 @@ async def get_preferences(current_user: dict = Depends(get_current_user)):
             "jobAcceptedContractor": True,
             "jobDeclined": False,
             "jobDeclinedContractor": False,
+            "marketplaceMessages": True,
         }
     }
-    return {**defaults, **prefs}
+    merged = {**defaults, **prefs}
+    merged["notify"] = {**defaults["notify"], **(prefs.get("notify") or {})}
+    return merged
 
 
 @router.put("/preferences")
 async def update_preferences(request: Request, current_user: dict = Depends(get_current_user)):
     body = await request.json()
-    existing = current_user.get("preferences", {})
-    merged = {**existing, **body}
+    existing = current_user.get("preferences") or {}
+    allowed_top_level = {
+        "soundAlerts", "vibrationAlerts", "browserNotifications", "pushNotifications",
+        "notificationsBlocked", "analyticsPrivacy",
+    }
+    merged = {**existing, **{key: body[key] for key in allowed_top_level if key in body}}
+    notify_allowed = {
+        "jobCompleted", "jobAccepted", "jobAcceptedContractor", "jobDeclined",
+        "jobDeclinedContractor", "marketplaceMessages",
+    }
+    notify_updates = body.get("notify") if isinstance(body.get("notify"), dict) else {}
+    merged["notify"] = {
+        **(existing.get("notify") or {}),
+        **{key: bool(value) for key, value in notify_updates.items() if key in notify_allowed},
+    }
     await db.users.update_one({"id": current_user["id"]}, {"$set": {"preferences": merged}})
     return {"preferences": merged}
 
