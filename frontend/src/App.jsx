@@ -21,6 +21,7 @@ const PublicProfilePage = React.lazy(() => import("./pages/PublicProfilePage"));
 const VerifiedContractorsPage = React.lazy(() => import("./pages/VerifiedContractorsPage"));
 const AppSettingsPage = React.lazy(() => import("./pages/AppSettingsPage"));
 const OurAppPage = React.lazy(() => import("./pages/OurAppPage"));
+const AssistantWidget = React.lazy(() => import("./components/AssistantWidget"));
 import PWAInstallPrompt from "./components/PWAInstallPrompt";
 
 function RouteLoadingFallback() {
@@ -64,6 +65,7 @@ function AppRoutes() {
   }
 
   return (
+    <>
     <Routes>
       <Route path="/" element={user ? <DashboardRedirect /> : <LandingPage />} />
       <Route path="/auth" element={user ? <DashboardRedirect /> : <AuthPage />} />
@@ -99,6 +101,8 @@ function AppRoutes() {
       <Route path="/advertise" element={<AdvertiserPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    <AssistantWidget />
+    </>
   );
 }
 
