@@ -22,9 +22,10 @@ def resolve_ai_provider(environ: Mapping[str, str] | None = None) -> str | None:
     """Return the selected provider: groq, emergent, or None.
 
     AI_PROVIDER accepts auto (default), groq, emergent, or none.
-    In auto mode Groq is preferred when its key exists; Emergent is the
-    compatibility fallback. Explicit provider selection never silently changes
-    vendors.
+    In auto mode Groq is selected when its key exists; otherwise Emergent is
+    selected when its key exists. A failed provider call does not silently
+    switch vendors: matching falls back to rules and the assistant reports
+    that it is temporarily unavailable.
     """
     env = os.environ if environ is None else environ
     preference = (env.get("AI_PROVIDER") or "auto").strip().lower()
