@@ -1548,7 +1548,7 @@ function VerifiedContractorsAdminSection() {
             <input type="number" step="0.01" value={feeSettings.verified_contractor_fee} onChange={e => setFeeSettings(s => ({ ...s, verified_contractor_fee: parseFloat(e.target.value) }))}
               className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
               data-testid="verified-fee-input" />
-            <p className="text-xs text-slate-400 mt-1">One-time fee contractors pay to get "Verified" status</p>
+            <p className="text-xs text-slate-400 mt-1">Annual fee for a contractor Verified Badge, subject to review</p>
           </div>
         </div>
         <button onClick={saveFeeSettings} disabled={saving}
