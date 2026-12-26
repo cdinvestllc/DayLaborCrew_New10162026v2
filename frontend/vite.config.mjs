@@ -77,8 +77,12 @@ function healthCheckPlugin() {
   };
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, frontendRoot, "");
+  // Codespaces keeps port 8000 private; route browser API calls through this
+  // same-origin Vite server instead of sending browsers through the tunnel auth page.
+  const useCodespacesProxy = command === "serve" && Boolean(process.env.CODESPACE_NAME);
+  const backendBaseUrl = useCodespacesProxy ? "" : (env.VITE_BACKEND_URL || env.REACT_APP_BACKEND_URL || "");
   const plugins = [react()];
 
   if (env.ENABLE_HEALTH_CHECK === "true") {
@@ -92,7 +96,7 @@ export default defineConfig(({ mode }) => {
     // Explicitly bridge only the three known public legacy names; arbitrary
     // REACT_APP_* values (including accidentally misnamed secrets) stay server-side.
     define: {
-      "import.meta.env.REACT_APP_BACKEND_URL": JSON.stringify(env.VITE_BACKEND_URL || env.REACT_APP_BACKEND_URL || ""),
+      "import.meta.env.REACT_APP_BACKEND_URL": JSON.stringify(backendBaseUrl),
       "import.meta.env.REACT_APP_PAYPAL_CLIENT_ID": JSON.stringify(env.VITE_PAYPAL_CLIENT_ID || env.REACT_APP_PAYPAL_CLIENT_ID || ""),
       "import.meta.env.REACT_APP_VAPID_PUBLIC_KEY": JSON.stringify(env.VITE_VAPID_PUBLIC_KEY || env.REACT_APP_VAPID_PUBLIC_KEY || ""),
     },
@@ -106,6 +110,21 @@ export default defineConfig(({ mode }) => {
       host: "0.0.0.0",
       port: 3000,
       strictPort: true,
+      // Same-origin proxy avoids GitHub's private-port authentication redirect.
+      // The WebSocket flag also carries /api/ws connections to FastAPI.
+      proxy: {
+        "/api": {
+          target: "http://127.0.0.1:8000",
+          changeOrigin: false,
+          ws: true,
+          xfwd: true,
+        },
+        "/uploads": {
+          target: "http://127.0.0.1:8000",
+          changeOrigin: false,
+          xfwd: true,
+        },
+      },
     },
     preview: {
       host: "0.0.0.0",
