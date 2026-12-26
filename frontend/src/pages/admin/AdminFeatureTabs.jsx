@@ -1134,6 +1134,11 @@ function AdminMessagesTab() {
   const [compose, setCompose] = useState({ recipient_id: "", subject: "", body: "" });
   const [users, setUsers] = useState([]);
   const [showArchived, setShowArchived] = useState(false);
+  const [audienceMode, setAudienceMode] = useState("single");
+  const [userSearch, setUserSearch] = useState("");
+  const [selectedRecipients, setSelectedRecipients] = useState([]);
+  const [audienceConfirm, setAudienceConfirm] = useState(false);
+  const [audienceSending, setAudienceSending] = useState(false);
 
   const loadThreads = () => {
     axios.get(`${API}/admin/messages`).then(r => setThreads(r.data)).catch(() => {});
@@ -1144,6 +1149,36 @@ function AdminMessagesTab() {
     loadThreads();
     axios.get(`${API}/admin/users?limit=100`).then(r => setUsers(r.data.users || [])).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      axios.get(`${API}/admin/users?limit=100&search=${encodeURIComponent(userSearch)}`)
+        .then(r => setUsers(r.data.users || [])).catch(() => {});
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [userSearch]);
+
+  const toggleRecipient = (id) => setSelectedRecipients(current =>
+    current.includes(id) ? current.filter(x => x !== id) : [...current, id]
+  );
+
+  const sendAudienceMessage = async () => {
+    if (!compose.subject.trim() || !compose.body.trim()) return toast.error("Subject and message are required");
+    if (audienceMode === "selected" && selectedRecipients.length === 0) return toast.error("Select at least one recipient");
+    const count = audienceMode === "all" ? null : selectedRecipients.length;
+    if (!audienceConfirm) { setAudienceConfirm(true); return; }
+    setAudienceSending(true);
+    try {
+      const payload = { mode: audienceMode === "all" ? "all" : "selected",
+        recipient_ids: audienceMode === "all" ? [] : selectedRecipients,
+        confirmed_recipient_count: count, subject: compose.subject, body: compose.body };
+      const result = await axios.post(`${API}/admin/messages/send-audience`, payload);
+      toast.success(`Message sent to ${result.data.recipient_count} users`);
+      setShowCompose(false); setAudienceConfirm(false); setSelectedRecipients([]);
+      setCompose({ recipient_id: "", subject: "", body: "" }); loadThreads();
+    } catch (e) { toast.error(e?.response?.data?.detail || "Failed to send audience message"); }
+    finally { setAudienceSending(false); }
+  };
 
   const sendMessage = async () => {
     if (!compose.recipient_id || !compose.subject || !compose.body) return toast.error("All fields required");
@@ -1239,26 +1274,50 @@ function AdminMessagesTab() {
         <div className="card p-5 border-2 border-[#0000FF]">
           <h4 className="font-bold text-[#050A30] dark:text-white mb-4">New Message</h4>
           <div className="space-y-3">
-            <select value={compose.recipient_id} onChange={e => setCompose(c => ({ ...c, recipient_id: e.target.value }))}
+            <div className="flex flex-wrap gap-2">
+              {["single", "selected", "all"].map(mode => (
+                <button key={mode} type="button" onClick={() => { setAudienceMode(mode); setAudienceConfirm(false); }}
+                  className={`px-3 py-2 rounded-lg text-sm font-semibold border ${audienceMode === mode ? "bg-[#0000FF] text-white border-[#0000FF]" : "border-slate-300 dark:border-slate-600"}`}>
+                  {mode === "single" ? "One user" : mode === "selected" ? "Selected group" : "All users"}
+                </button>
+              ))}
+            </div>
+            {audienceMode === "single" && <select value={compose.recipient_id} onChange={e => setCompose(c => ({ ...c, recipient_id: e.target.value }))}
               className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
               data-testid="compose-recipient">
               <option value="">Select recipient...</option>
               {users.filter(u => !["admin", "super_admin"].includes(u.role)).map(u => (
                 <option key={u.id} value={u.id}>{u.name} ({u.role})</option>
               ))}
-            </select>
+            </select>}
+            {audienceMode === "selected" && <div className="space-y-2 border border-slate-200 dark:border-slate-700 rounded-lg p-3">
+              <input value={userSearch} onChange={e => setUserSearch(e.target.value)} placeholder="Search name, username, email, or phone"
+                className="w-full border rounded-lg px-3 py-2 text-sm dark:bg-slate-800 dark:border-slate-600" />
+              <div className="max-h-48 overflow-y-auto space-y-1">
+                {users.filter(u => !["admin", "super_admin"].includes(u.role)).map(u => (
+                  <label key={u.id} className="flex items-center gap-2 text-sm p-2 rounded hover:bg-slate-50 dark:hover:bg-slate-800">
+                    <input type="checkbox" checked={selectedRecipients.includes(u.id)} onChange={() => toggleRecipient(u.id)} />
+                    <span className="min-w-0 flex-1 truncate">{u.display_name || u.username || u.name} · {u.role}</span>
+                    <span className="text-xs text-slate-400">{u.email || ""}</span>
+                  </label>
+                ))}
+              </div>
+              <p className="text-xs text-slate-500">{selectedRecipients.length} selected</p>
+            </div>}
+            {audienceMode === "all" && <p className="text-sm text-amber-700 dark:text-amber-300">This sends to every active worker and client account. Confirm the final recipient count before sending.</p>}
             <input type="text" placeholder="Subject" value={compose.subject} onChange={e => setCompose(c => ({ ...c, subject: e.target.value }))}
               className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
               data-testid="compose-subject" />
             <textarea rows={4} placeholder="Message body..." value={compose.body} onChange={e => setCompose(c => ({ ...c, body: e.target.value }))}
               className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
               data-testid="compose-body" />
+            {audienceMode !== "single" && audienceConfirm && <p className="text-sm font-semibold text-amber-700 dark:text-amber-300">Confirm delivery to {audienceMode === "all" ? "all currently eligible active users (server will recheck the audience)" : selectedRecipients.length + " selected users"}.</p>}
             <div className="flex gap-2">
-              <button onClick={sendMessage} disabled={sending}
+              <button onClick={audienceMode === "single" ? sendMessage : sendAudienceMessage} disabled={sending || audienceSending}
                 className="flex items-center gap-2 bg-[#0000FF] text-white px-5 py-2.5 rounded-lg font-bold hover:bg-blue-700 disabled:opacity-60"
                 data-testid="send-message-btn">
-                {sending ? <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> : <Send className="w-4 h-4" />}
-                Send
+                {(sending || audienceSending) ? <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> : <Send className="w-4 h-4" />}
+                {audienceMode === "single" ? "Send" : audienceConfirm ? "Confirm & Send" : "Review & Send"}
               </button>
               <button onClick={() => setShowCompose(false)} className="px-5 py-2.5 border border-slate-200 dark:border-slate-700 rounded-lg font-semibold text-slate-500">
                 Cancel
