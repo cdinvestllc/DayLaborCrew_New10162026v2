@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useLanguage } from "../contexts/LanguageContext";
 import { useAuth } from "../contexts/AuthContext";
 import { useTheme } from "../contexts/ThemeContext";
-import { Sun, Moon, Menu, X, Briefcase, ChevronDown, User, Settings, LogOut, LayoutDashboard, HelpCircle } from "lucide-react";
+import { Sun, Moon, Menu, X, Briefcase, ChevronDown, User, Settings, LogOut, LayoutDashboard, HelpCircle, MessageSquare } from "lucide-react";
 import NotificationBell from "./NotificationBell";
 import SafeImage from "./SafeImage";
 import { resolveImageUrl } from "../lib/media";
@@ -34,7 +34,7 @@ export default function Navbar({ minimal = false }) {
             {uiStyle === "modern" ? <img src="/daylaborcrew-mark.svg" alt="DayLaborCrew" className="w-10 h-10 rounded-xl object-cover" /> : <div className="w-9 h-9 bg-[#0000FF] rounded-lg flex items-center justify-center"><Briefcase className="w-5 h-5 text-white" /></div>}
             <div className="hidden sm:block">
               <div className="text-white font-extrabold text-lg leading-none" style={{ fontFamily: "Manrope, sans-serif" }}>
-                {uiStyle === "modern" ? "DayLaborCrew" : "TheDayLaborers"}
+                {uiStyle === "modern" ? (user?.role === "crew" ? "DayLaborCrew Daily Laborers" : "DayLaborCrew") : "TheDayLaborers"}
               </div>
               <div className="text-[#7EC8E3] text-xs">{uiStyle === "modern" ? "Work. Connect. Grow." : "A Blue Collar ME Company"}</div>
             </div>
@@ -93,6 +93,7 @@ export default function Navbar({ minimal = false }) {
                         className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-sm text-[#050A30] dark:text-white" data-testid="nav-dashboard">
                         <LayoutDashboard className="w-4 h-4" /> {t("Dashboard")}
                       </Link>
+                      {["crew", "contractor"].includes(user.role) && <Link to="/messages" onClick={() => setDropdownOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-sm text-[#050A30] dark:text-white" data-testid="nav-messages"><MessageSquare className="w-4 h-4" /> {t("Messages")}</Link>}
                       <Link to="/profile" onClick={() => setDropdownOpen(false)}
                         className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-sm text-[#050A30] dark:text-white" data-testid="nav-profile">
                         <User className="w-4 h-4" /> {t("My Profile")}
@@ -156,6 +157,7 @@ export default function Navbar({ minimal = false }) {
                 </div>
               </div>
               <Link to={dashboardPath} onClick={() => setMobileOpen(false)} className="flex items-center gap-2 py-2 text-white text-sm"><LayoutDashboard className="w-4 h-4" /> {t("Dashboard")}</Link>
+              {["crew", "contractor"].includes(user.role) && <Link to="/messages" onClick={() => setMobileOpen(false)} className="flex items-center gap-2 py-2 text-white text-sm"><MessageSquare className="w-4 h-4" /> {t("Messages")}</Link>}
               <Link to="/profile" onClick={() => setMobileOpen(false)} className="flex items-center gap-2 py-2 text-white text-sm"><User className="w-4 h-4" /> {t("Profile")}</Link>
               <Link to="/subscription" onClick={() => setMobileOpen(false)} className="flex items-center gap-2 py-2 text-white text-sm"><Settings className="w-4 h-4" /> {t("Subscription")}</Link>
               <button onClick={handleLogout} className="flex items-center gap-2 py-2 text-red-400 text-sm"><LogOut className="w-4 h-4" /> Log Out</button>
