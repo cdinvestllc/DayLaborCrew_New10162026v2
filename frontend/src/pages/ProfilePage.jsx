@@ -427,6 +427,29 @@ export default function ProfilePage() {
                         className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white" />
                     </div>
                   )}
+                  {user?.role === "contractor" && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div><label className="block text-sm font-semibold mb-1">Business website</label>
+                        <input value={form.website} onChange={e => setForm(f => ({ ...f, website: e.target.value }))} maxLength={250} placeholder="https://example.com"
+                          className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm dark:bg-slate-800 dark:text-white" /></div>
+                      <div><label className="block text-sm font-semibold mb-1">Years in business</label>
+                        <input type="number" min="0" max="100" value={form.years_in_business} onChange={e => setForm(f => ({ ...f, years_in_business: e.target.value }))}
+                          className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm dark:bg-slate-800 dark:text-white" /></div>
+                      <div><label className="block text-sm font-semibold mb-1">Team size</label>
+                        <input type="number" min="1" max="10000" value={form.employee_count} onChange={e => setForm(f => ({ ...f, employee_count: e.target.value }))}
+                          className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm dark:bg-slate-800 dark:text-white" /></div>
+                      <div><label className="block text-sm font-semibold mb-1">Pricing information</label>
+                        <input value={form.pricing_info} onChange={e => setForm(f => ({ ...f, pricing_info: e.target.value }))} maxLength={1000} placeholder="How pricing is determined"
+                          className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm dark:bg-slate-800 dark:text-white" /></div>
+                    </div>
+                  )}
+                  {user?.role === "contractor" && (
+                    <div><label className="block text-sm font-semibold mb-1">Common customer questions and answers</label>
+                      <textarea value={form.service_qa} onChange={e => setForm(f => ({ ...f, service_qa: e.target.value }))} rows={4} maxLength={3000}
+                        placeholder={"What is your process?\nDescribe how you work with new customers."}
+                        className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm dark:bg-slate-800 dark:text-white" />
+                    </div>
+                  )}
 
                   <div>
                     <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">Address</label>
