@@ -147,6 +147,10 @@ async def get_conversation(thread_id: str, current_user: dict = Depends(get_curr
     await db.marketplace_conversations.update_one(
         {"thread_id": thread_id}, {"$addToSet": {"read_by": current_user["id"]}}
     )
+    await db.notifications.update_many(
+        {"user_id": current_user["id"], "thread_id": thread_id, "type": "marketplace_message"},
+        {"$set": {"read": True}},
+    )
     doc["read_by"] = list(set(doc.get("read_by", []) + [current_user["id"]]))
     return await _conversation_view(doc, current_user, include_profile=True)
 
