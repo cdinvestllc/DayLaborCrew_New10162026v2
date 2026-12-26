@@ -866,14 +866,14 @@ async def verified_contractor_status(session_id: str, request: Request, current_
                               "fulfillment_status": "application_submitted"},
                      "$unset": {"processing_started_at": ""}})
                 try:
-                    from utils.email_utils import send_verified_contractor_email
+                    from utils.email_utils import send_verification_application_received_email
                     paid_user = await db.users.find_one({"id": user_id}, {"_id": 0, "email": 1, "name": 1, "company_name": 1})
                     if paid_user:
                         settings = await db.settings.find_one({}, {"_id": 0}) or {}
                         fee = float(settings.get("verified_worker_fee", 19.99) if paid_tx.get("plan") == "verified_worker" else settings.get("verified_contractor_fee", DEFAULT_VERIFIED_FEE))
-                        await send_verified_contractor_email(
-                            email=paid_user["email"], name=paid_user["name"],
-                            company_name=paid_user.get("company_name", ""), fee=fee)
+                        await send_verification_application_received_email(
+                            email=paid_user["email"], name=paid_user["name"], fee=fee,
+                            application_type=paid_tx.get("plan", "verified_contractor"))
                 except Exception:
                     logger.exception("Verification application confirmation email failed")
             except Exception:
