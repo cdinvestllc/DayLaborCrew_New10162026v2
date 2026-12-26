@@ -22,6 +22,8 @@ class UserCreate(BaseModel):
     phone: Optional[str] = None
     referral_code_used: Optional[str] = None
     company_name: Optional[str] = None
+    service_ids: List[str] = Field(default_factory=list, max_length=50)
+    primary_service_id: Optional[str] = None
     agreed_to_terms: bool = False
 
 
@@ -51,8 +53,10 @@ class ProfileUpdate(BaseModel):
     username: Optional[str] = Field(None, min_length=3, max_length=24, pattern="^[A-Za-z0-9_]+$")
     phone: Optional[str] = None
     bio: Optional[str] = None
-    trade: Optional[str] = None
-    skills: Optional[List[str]] = None
+    trade: Optional[str] = None  # Legacy compatibility projection; service_ids is authoritative.
+    skills: Optional[List[str]] = None  # Legacy compatibility projection; derived from service_ids.
+    service_ids: Optional[List[str]] = Field(None, max_length=50)
+    primary_service_id: Optional[str] = None
     availability: Optional[bool] = None
     location: Optional[Dict] = None
     company_name: Optional[str] = None
@@ -84,7 +88,8 @@ class JobCreate(BaseModel):
     title: str = Field(..., min_length=3, max_length=120)
     description: str = Field(..., min_length=10, max_length=4000)
     task_type: str = Field("short_shift", pattern="^(one_time_task|short_shift|temporary_crew_assistance)$")
-    trade: str = Field(..., min_length=1, max_length=60)
+    trade: Optional[str] = Field(None, max_length=60)  # Legacy compatibility for existing clients.
+    service_id: Optional[str] = Field(None, min_length=1, max_length=80)
     crew_needed: int = Field(..., ge=1, le=50)
     start_time: str
     end_time: Optional[str] = None
@@ -191,16 +196,34 @@ class MessageReply(BaseModel):
     body: str
 
 
-# ─── Trades Models ───────────────────────────────────────────────────────────
+# ─── Canonical Service Catalog Models ─────────────────────────────────────────
 
-class TradeCreate(BaseModel):
-    name: str
+class ServiceCatalogCreate(BaseModel):
+    name: str = Field(..., min_length=2, max_length=100)
+    description: str = Field("", max_length=1200)
+    category: str = Field("General Services", min_length=2, max_length=80)
+    icon: str = Field("🛠️", max_length=50)
+    icon_image_url: Optional[str] = Field(None, max_length=500)
+    slug: Optional[str] = Field(None, max_length=100)
+    aliases: List[str] = Field(default_factory=list, max_length=50)
+    application_fee_cents: int = Field(250, ge=0, le=100000)
+    job_request_fee_cents: int = Field(750, ge=0, le=100000)
     is_active: bool = True
+    sort_order: int = Field(100, ge=0, le=100000)
 
 
-class TradeUpdate(BaseModel):
-    name: Optional[str] = None
+class ServiceCatalogUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=2, max_length=100)
+    description: Optional[str] = Field(None, max_length=1200)
+    category: Optional[str] = Field(None, min_length=2, max_length=80)
+    icon: Optional[str] = Field(None, max_length=50)
+    icon_image_url: Optional[str] = Field(None, max_length=500)
+    slug: Optional[str] = Field(None, max_length=100)
+    aliases: Optional[List[str]] = Field(None, max_length=50)
+    application_fee_cents: Optional[int] = Field(None, ge=0, le=100000)
+    job_request_fee_cents: Optional[int] = Field(None, ge=0, le=100000)
     is_active: Optional[bool] = None
+    sort_order: Optional[int] = Field(None, ge=0, le=100000)
 
 
 # ─── Bulk Email ──────────────────────────────────────────────────────────────
