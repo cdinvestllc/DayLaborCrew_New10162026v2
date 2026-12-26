@@ -1170,11 +1170,8 @@ function AdminMessagesTab() {
     if (audienceMode === "all") {
       if (allRecipientCount === null) {
         try {
-          const [crew, clients] = await Promise.all([
-            axios.get(`${API}/admin/users?role=crew&status=active&limit=1`),
-            axios.get(`${API}/admin/users?role=contractor&status=active&limit=1`),
-          ]);
-          count = (crew.data.total || 0) + (clients.data.total || 0);
+          const audience = await axios.get(`${API}/admin/messages/audience-count`);
+          count = audience.data.recipient_count || 0;
           setAllRecipientCount(count);
         } catch { return toast.error("Could not count eligible recipients"); }
       } else count = allRecipientCount;
