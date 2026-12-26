@@ -45,8 +45,9 @@ async def update_profile(data: ProfileUpdate, current_user: dict = Depends(get_c
                     requested_ids.append(match["id"])
         if any(service_id not in by_id for service_id in requested_ids):
             raise HTTPException(status_code=400, detail="One or more selected services are unavailable. Refresh the Service Catalog and try again.")
-        if current_user.get("role") == "crew" and not requested_ids:
-            raise HTTPException(status_code=400, detail="Choose at least one skill, trade, or service from the Service Catalog")
+        # Profile edits must allow saving contact, bio, location, and other fields
+        # even when the worker has not selected a service yet. Registration has
+        # its own required-service check.
         primary_id = data.primary_service_id if data.primary_service_id in requested_ids else (requested_ids[0] if requested_ids else None)
         selected = [by_id[service_id] for service_id in requested_ids]
         update["service_ids"] = requested_ids
@@ -76,7 +77,9 @@ async def update_profile(data: ProfileUpdate, current_user: dict = Depends(get_c
             raise HTTPException(status_code=400, detail="Portfolio may only contain up to 8 of your uploaded images")
     if data.certifications is not None:
         update["certifications"] = [c.model_dump() for c in data.certifications]
-    if data.lat is not None or data.lng is not None:
+    # Only rewrite the geo point when a complete coordinate pair is supplied.
+    # A partial address edit must not prevent unrelated profile fields from saving.
+    if data.lat is not None and data.lng is not None:
         coords = valid_coords(data.lat, data.lng)
         if not coords:
             raise HTTPException(status_code=400, detail="Invalid latitude/longitude")
