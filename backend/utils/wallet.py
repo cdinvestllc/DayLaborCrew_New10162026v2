@@ -143,7 +143,7 @@ async def debit_wallet(user_id: str, amount_cents: int, *, purpose: str,
 
 
 async def refund_wallet_debit(ledger_entry_id: str, *, reason: str,
-                              idempotency_key: str) -> dict:
+                              idempotency_key: str, actor_id: str | None = None) -> dict:
     if not idempotency_key:
         raise ValueError("A refund idempotency key is required")
 
@@ -179,6 +179,31 @@ async def refund_wallet_debit(ledger_entry_id: str, *, reason: str,
         )
         if changed.modified_count != 1:
             raise HTTPException(status_code=409, detail="Wallet debit was already reversed")
+
+        # Revoke the matching paid connection atomically with the wallet refund.
+        if original.get("purpose") == "job_application":
+            applications = getattr(db, "job_applications", None)
+            if applications is not None:
+                await applications.update_one(
+                    {"job_id": original["reference_id"], "crew_id": original["user_id"],
+                     "payment_ledger_id": original["id"], "status": "submitted"},
+                    {"$set": {"status": "refunded", "refunded_at": utc_now()}}, session=session,
+                )
+        elif original.get("purpose") == "job_post":
+            jobs = getattr(db, "jobs", None)
+            if jobs is not None:
+                await jobs.update_one(
+                    {"id": original["reference_id"], "post_payment_ledger_id": original["id"]},
+                    {"$set": {"wallet_post_paid": False, "status": "suspended",
+                              "payment_refunded_at": utc_now()}}, session=session,
+                )
+        audit = getattr(db, "wallet_refund_audit", None)
+        if audit is not None:
+            await audit.insert_one({
+                "id": str(uuid.uuid4()), "ledger_entry_id": original["id"],
+                "refund_ledger_id": refund["id"], "actor_id": actor_id or "system",
+                "reason": reason[:300], "created_at": utc_now(),
+            }, session=session)
         return refund
 
     try:
