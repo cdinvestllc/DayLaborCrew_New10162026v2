@@ -106,7 +106,7 @@ export default function JobCard({ job, onAccept, onStart, onComplete, onVerify, 
             className="flex-1 bg-[#0000FF] text-white font-bold py-2 px-4 rounded-lg text-sm hover:bg-blue-700 transition-colors"
             data-testid={`accept-job-${job.id}`}
           >
-            Accept Job
+            Apply & Accept — $2.50
           </button>
         )}
         {isCrew && isAccepted && job.status === "in_progress" && (
