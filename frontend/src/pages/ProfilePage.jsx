@@ -120,6 +120,8 @@ export default function ProfilePage() {
     if (user) {
       setForm({
         name: user.name || "",
+        username: user.username || "",
+        display_name_mode: user.display_name_mode || "real_name",
         phone: user.phone || "",
         bio: user.bio || "",
         trade: user.trade || "",
@@ -400,6 +402,16 @@ export default function ProfilePage() {
                       <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
                         className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
                         data-testid="profile-name-input" />
+                    </div>
+                    <div className="sm:col-span-2 rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-3">
+                      <p className="text-sm font-semibold text-[#050A30] dark:text-white">Public display name</p>
+                      <p className="text-xs text-slate-500">Choose whether others see your real name or a username. Your private account and verification details remain separate.</p>
+                      <div className="flex flex-wrap gap-4 text-sm">
+                        <label className="flex items-center gap-2"><input type="radio" name="display_name_mode" checked={form.display_name_mode === "real_name"} onChange={() => setForm(f => ({ ...f, display_name_mode: "real_name" }))} /> Use my real name</label>
+                        <label className="flex items-center gap-2"><input type="radio" name="display_name_mode" checked={form.display_name_mode === "username"} onChange={() => setForm(f => ({ ...f, display_name_mode: "username" }))} /> Use a username</label>
+                      </div>
+                      <label className="block text-sm font-semibold text-[#050A30] dark:text-white">Create username</label>
+                      <input value={form.username || ""} onChange={e => setForm(f => ({ ...f, username: e.target.value }))} maxLength={24} placeholder="3–24 letters, numbers, or underscores" className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm dark:bg-slate-800 dark:text-white" />
                     </div>
                     <div>
                       <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">Phone</label>
