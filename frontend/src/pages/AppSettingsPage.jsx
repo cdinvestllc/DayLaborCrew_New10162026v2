@@ -8,8 +8,8 @@ import {
   Bell, Volume2, Vibrate, Globe, BarChart2, BriefcaseIcon, CheckCircle2, XCircle, ChevronRight, Smartphone, Save
 } from "lucide-react";
 
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
-const VAPID_PUBLIC_KEY = process.env.REACT_APP_VAPID_PUBLIC_KEY || "";
+const API = `${import.meta.env.REACT_APP_BACKEND_URL}/api`;
+const VAPID_PUBLIC_KEY = import.meta.env.REACT_APP_VAPID_PUBLIC_KEY || "";
 
 function urlBase64ToUint8Array(base64String) {
   const padding = "=".repeat((4 - base64String.length % 4) % 4);

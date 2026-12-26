@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useAuth } from "../contexts/AuthContext";
+import { useLanguage } from "../contexts/LanguageContext";
 import { useWebSocket } from "../contexts/WebSocketContext";
 import { useSearchParams } from "react-router-dom";
 import Navbar from "../components/Navbar";
@@ -20,7 +21,7 @@ import { US_STATES } from "../lib/usStates";
 import SafeImage from "../components/SafeImage";
 import { resolveImageUrl } from "../lib/media";
 
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+const API = `${import.meta.env.REACT_APP_BACKEND_URL}/api`;
 
 const TRADES = ["Carpentry", "Electrical", "Plumbing", "Painting", "Landscaping", "Masonry", "HVAC", "Roofing", "Drywall", "General Labor", "Demolition", "Concrete"];
 
@@ -31,7 +32,7 @@ function RatingModal({ job, onClose, onSubmit }) {
     <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
       <div className="card max-w-md w-full p-6 relative">
         <button onClick={onClose} className="absolute top-4 right-4 text-slate-400"><X className="w-5 h-5" /></button>
-        <h2 className="font-extrabold text-[#050A30] dark:text-white text-xl mb-4" style={{ fontFamily: "Manrope, sans-serif" }}>Rate Workers</h2>
+        <h2 className="font-extrabold text-[#050A30] dark:text-white text-xl mb-4" style={{ fontFamily: "Manrope, sans-serif" }}>{t("Rate Workers" )}</h2>
         {job.crew_accepted?.map(crewId => (
           <div key={crewId} className="mb-4 p-3 bg-slate-50 dark:bg-slate-800 rounded-lg">
             <p className="text-sm font-semibold mb-2">Worker ID: {crewId.slice(0, 8)}...</p>
@@ -57,6 +58,7 @@ function RatingModal({ job, onClose, onSubmit }) {
 
 export default function ContractorDashboard() {
   const { user, setUser } = useAuth();
+  const { t } = useLanguage();
   const { addListener, connected } = useWebSocket();
   const [searchParams, setSearchParams] = useSearchParams();
   const [jobs, setJobs] = useState([]);
@@ -74,7 +76,7 @@ export default function ContractorDashboard() {
   const [verifiedLoading, setVerifiedLoading] = useState(false);
   const [pollingVerified, setPollingVerified] = useState(false);
   const [jobForm, setJobForm] = useState({
-    title: "", description: "", trade: "", crew_needed: 1,
+    title: "", description: "", task_type: "short_shift", trade: "", crew_needed: 1,
     start_time: "", end_time: "", pay_rate: "", address: "", is_emergency: false, lat: null, lng: null, city: "", state: "", images: []
   });
 
@@ -173,7 +175,7 @@ export default function ContractorDashboard() {
       });
       toast.success("Job posted! Workers will be notified instantly.");
       setShowJobForm(false);
-      setJobForm({ title: "", description: "", trade: "", crew_needed: 1, start_time: "", end_time: "", pay_rate: "", address: "", is_emergency: false, lat: null, lng: null, city: "", state: "", images: [] });
+      setJobForm({ title: "", description: "", task_type: "short_shift", trade: "", crew_needed: 1, start_time: "", end_time: "", pay_rate: "", address: "", is_emergency: false, lat: null, lng: null, city: "", state: "", images: [] });
       fetchJobs();
     } catch (e) {
       toast.error(e?.response?.data?.detail || "Failed to post job");
@@ -256,8 +258,8 @@ export default function ContractorDashboard() {
           <div className="mb-4 bg-blue-50 dark:bg-blue-950 border border-[#0000FF]/30 rounded-xl p-4 flex items-center gap-3" data-testid="polling-verified-banner">
             <Loader2 className="w-5 h-5 text-[#0000FF] animate-spin flex-shrink-0" />
             <div>
-              <p className="font-bold text-[#050A30] dark:text-white text-sm">Confirming your payment...</p>
-              <p className="text-slate-500 text-xs">Please wait while we verify your Verified Contractor payment.</p>
+              <p className="font-bold text-[#050A30] dark:text-white text-sm">{t("Confirming your payment..." )}</p>
+              <p className="text-slate-500 text-xs">{t("Please wait while we verify your Verified Contractor payment." )}</p>
             </div>
           </div>
         )}
@@ -265,12 +267,12 @@ export default function ContractorDashboard() {
           <div className="mb-4 bg-green-50 dark:bg-green-950 border border-green-300 dark:border-green-700 rounded-xl p-4 flex items-center gap-3" data-testid="verified-badge-banner">
             <CheckCircle className="w-6 h-6 text-green-500 flex-shrink-0" />
             <div>
-              <p className="font-bold text-green-700 dark:text-green-300">You are a Verified Contractor!</p>
-              <p className="text-green-600 dark:text-green-400 text-xs">Your profile appears on the Verified Contractors page with a verified badge.</p>
+              <p className="font-bold text-green-700 dark:text-green-300">{t("You are a Verified Contractor!" )}</p>
+              <p className="text-green-600 dark:text-green-400 text-xs">{t("Your profile appears on the Verified Contractors page with a verified badge." )}</p>
             </div>
             <a href="/verified-contractors" target="_blank" rel="noreferrer"
               className="ml-auto text-xs text-[#0000FF] font-bold hover:underline flex-shrink-0"
-              data-testid="view-verified-page-link">View Page</a>
+              data-testid="view-verified-page-link">{t("View Page" )}</a>
           </div>
         )}
         {!pollingVerified && !user?.is_verified_contractor && (
@@ -278,7 +280,7 @@ export default function ContractorDashboard() {
             <div className="flex items-center gap-3 flex-1">
               <Shield className="w-8 h-8 text-white flex-shrink-0" />
               <div>
-                <p className="font-extrabold text-white" style={{ fontFamily: "Manrope, sans-serif" }}>Get Verified — Stand Out from the Crowd</p>
+                <p className="font-extrabold text-white" style={{ fontFamily: "Manrope, sans-serif" }}>{t("Get Verified — Stand Out from the Crowd" )}</p>
                 <p className="text-blue-200 text-xs">Pay a one-time fee to appear on the Verified Contractors page visible to homeowners and property managers.</p>
               </div>
             </div>
@@ -312,7 +314,7 @@ export default function ContractorDashboard() {
             <button onClick={() => setShowJobForm(true)}
               className="flex items-center gap-2 bg-[#0000FF] text-white px-4 py-2.5 rounded-xl font-bold hover:bg-blue-700 transition-colors"
               data-testid="post-job-btn">
-              <Plus className="w-4 h-4" /> Post Job
+              <Plus className="w-4 h-4" /> {t("Post Job")}
             </button>
           </div>
         </div>
@@ -321,7 +323,7 @@ export default function ContractorDashboard() {
           {/* LEFT SIDEBAR */}
           <div className="lg:col-span-3 space-y-3">
             <div className="card p-4">
-              <h3 className="font-bold text-[#050A30] dark:text-white text-sm mb-3" style={{ fontFamily: "Manrope, sans-serif" }}>Search Crew</h3>
+              <h3 className="font-bold text-[#050A30] dark:text-white text-sm mb-3" style={{ fontFamily: "Manrope, sans-serif" }}>{t("Search Crew" )}</h3>
               <div className="space-y-2">
                 <div className="relative">
                   <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -333,7 +335,7 @@ export default function ContractorDashboard() {
                 <select value={crewSearch.trade} onChange={e => setCrewSearch(s => ({ ...s, trade: e.target.value }))}
                   className="w-full border border-slate-200 dark:border-slate-600 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
                   data-testid="crew-search-trade">
-                  <option value="">All Trades</option>
+                  <option value="">{t("All Trades" )}</option>
                   {TRADES.map(t => <option key={t} value={t.toLowerCase()}>{t}</option>)}
                 </select>
               </div>
@@ -347,7 +349,7 @@ export default function ContractorDashboard() {
                 {crew.length === 0 ? (
                   <div className="p-6 text-center">
                     <Users className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                    <p className="text-slate-400 text-sm">No crew found</p>
+                    <p className="text-slate-400 text-sm">{t("No crew found" )}</p>
                   </div>
                 ) : crew.map(member => (
                   <div key={member.id} className="flex items-center gap-3 p-3 border-b border-slate-50 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800"
@@ -409,15 +411,15 @@ export default function ContractorDashboard() {
               <div className="flex gap-2 mb-3">
                 <div className="text-center flex-1 bg-emerald-50 dark:bg-emerald-950 rounded-lg p-2">
                   <div className="font-extrabold text-emerald-600">{jobs.filter(j => j.status === "open").length}</div>
-                  <div className="text-xs text-slate-500">Open</div>
+                  <div className="text-xs text-slate-500">{t("Open" )}</div>
                 </div>
                 <div className="text-center flex-1 bg-blue-50 dark:bg-blue-950 rounded-lg p-2">
                   <div className="font-extrabold text-blue-600">{jobs.filter(j => j.status === "in_progress").length}</div>
-                  <div className="text-xs text-slate-500">Active</div>
+                  <div className="text-xs text-slate-500">{t("Active" )}</div>
                 </div>
                 <div className="text-center flex-1 bg-gray-50 dark:bg-gray-900 rounded-lg p-2">
                   <div className="font-extrabold text-gray-600">{jobs.filter(j => j.status === "completed").length}</div>
-                  <div className="text-xs text-slate-500">Done</div>
+                  <div className="text-xs text-slate-500">{t("Done" )}</div>
                 </div>
               </div>
             </div>
@@ -426,8 +428,8 @@ export default function ContractorDashboard() {
               {jobs.length === 0 ? (
                 <div className="card p-6 text-center">
                   <Briefcase className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-                  <p className="text-slate-500 font-semibold text-sm">No jobs yet</p>
-                  <button onClick={() => setShowJobForm(true)} className="mt-3 text-[#0000FF] text-sm font-semibold">Post your first job</button>
+                  <p className="text-slate-500 font-semibold text-sm">{t("No jobs yet" )}</p>
+                  <button onClick={() => setShowJobForm(true)} className="mt-3 text-[#0000FF] text-sm font-semibold">{t("Post your first job" )}</button>
                 </div>
               ) : jobs.map(job => (
                 <div key={job.id}>
@@ -474,14 +476,14 @@ export default function ContractorDashboard() {
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 overflow-y-auto">
           <div className="card max-w-lg w-full p-6 relative my-4">
             <button onClick={() => setShowJobForm(false)} className="absolute top-4 right-4 text-slate-400 hover:text-slate-600"><X className="w-5 h-5" /></button>
-            <h2 className="font-extrabold text-[#050A30] dark:text-white text-xl mb-1" style={{ fontFamily: "Manrope, sans-serif" }}>Post a Job</h2>
-            <p className="text-slate-500 text-sm mb-5">Workers will be notified in real-time</p>
+            <h2 className="font-extrabold text-[#050A30] dark:text-white text-xl mb-1" style={{ fontFamily: "Manrope, sans-serif" }}>{t("Post a Job" )}</h2>
+            <p className="text-slate-500 text-sm mb-5">{t("Workers will be notified in real-time" )}</p>
 
             <form onSubmit={createJob} className="space-y-4">
               <div className="flex gap-2 mb-2">
                 <button type="button" onClick={() => updateForm("is_emergency", false)}
                   className={`flex-1 py-2.5 rounded-lg font-bold text-sm border-2 transition-colors ${!jobForm.is_emergency ? "bg-emerald-600 text-white border-emerald-600" : "bg-white dark:bg-slate-800 text-slate-500 border-slate-200"}`}
-                  data-testid="regular-job-btn">Regular Job</button>
+                  data-testid="regular-job-btn">{t("Regular Job" )}</button>
                 <button type="button" onClick={() => updateForm("is_emergency", true)}
                   className={`flex-1 py-2.5 rounded-lg font-bold text-sm border-2 flex items-center justify-center gap-1 transition-colors ${jobForm.is_emergency ? "bg-yellow-400 text-[#050A30] border-yellow-400" : "bg-white dark:bg-slate-800 text-slate-500 border-slate-200"}`}
                   data-testid="emergency-job-btn">
@@ -489,15 +491,37 @@ export default function ContractorDashboard() {
                 </button>
               </div>
 
+              <section className="space-y-2" aria-labelledby="job-type-heading" data-testid="job-type-selector">
+                <div>
+                  <h3 id="job-type-heading" className="text-sm font-bold text-[#050A30] dark:text-white">{t("What kind of help do you need?")}</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">{t("Choose the option that best describes the help. You can add details below.")}</p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {[
+                    { value: "one_time_task", title: "One-time task", detail: "One specific task, like a garage cleanout, moving furniture, or yard cleanup." },
+                    { value: "short_shift", title: "Short shift", detail: "A few hours or a day of help, such as event setup, loading, or cleanup." },
+                    { value: "temporary_crew_assistance", title: "Temporary crew assistance", detail: "Extra hands for a work crew, such as carrying materials or holding a ladder." },
+                  ].map(option => (
+                    <button key={option.value} type="button" onClick={() => updateForm("task_type", option.value)}
+                      aria-pressed={jobForm.task_type === option.value}
+                      className={`text-left rounded-xl border-2 p-3 transition-colors ${jobForm.task_type === option.value ? "border-[#0000FF] bg-blue-50 dark:bg-blue-950/40" : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"}`}
+                      data-testid={`job-type-${option.value}`}>
+                      <span className="block text-sm font-bold text-[#050A30] dark:text-white">{t(option.title)}</span>
+                      <span className="block text-xs leading-relaxed text-slate-600 dark:text-slate-300 mt-1">{t(option.detail)}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+
               <div>
-                <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">Job Title *</label>
+                <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">{t("Job Title *" )}</label>
                 <input type="text" required value={jobForm.title} onChange={e => updateForm("title", e.target.value)}
                   className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
                   placeholder="e.g. Framing Crew Needed" data-testid="job-title-input" />
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">Description *</label>
+                <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">{t("Description *" )}</label>
                 <textarea required minLength={10} value={jobForm.description} onChange={e => updateForm("description", e.target.value)} rows={3}
                   className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
                   placeholder="Describe the work..." data-testid="job-desc-input" />
@@ -505,16 +529,16 @@ export default function ContractorDashboard() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">Trade *</label>
+                  <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">{t("Trade *" )}</label>
                   <select required value={jobForm.trade} onChange={e => updateForm("trade", e.target.value)}
                     className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
                     data-testid="job-trade-select">
-                    <option value="">Select trade</option>
+                    <option value="">{t("Select trade" )}</option>
                     {TRADES.map(t => <option key={t} value={t.toLowerCase()}>{t}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">Crew Needed *</label>
+                  <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">{t("Crew Needed *" )}</label>
                   <input type="number" min="1" max="50" required value={jobForm.crew_needed} onChange={e => updateForm("crew_needed", e.target.value)}
                     className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
                     data-testid="job-crew-needed-input" />
@@ -523,13 +547,13 @@ export default function ContractorDashboard() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">Start Date/Time *</label>
+                  <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">{t("Start Date/Time *" )}</label>
                   <input type="datetime-local" required value={jobForm.start_time} onChange={e => updateForm("start_time", e.target.value)}
                     className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
                     data-testid="job-start-time-input" />
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">End Date/Time</label>
+                  <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">{t("End Date/Time" )}</label>
                   <input type="datetime-local" value={jobForm.end_time}
                     min={jobForm.start_time}
                     onChange={e => updateForm("end_time", e.target.value)}
@@ -540,13 +564,13 @@ export default function ContractorDashboard() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">Pay Rate ($/hr) *</label>
+                  <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">{t("Pay Rate ($/hr) *" )}</label>
                   <input type="number" min="1" step="0.50" required value={jobForm.pay_rate} onChange={e => updateForm("pay_rate", e.target.value)}
                     className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
                     placeholder="25.00" data-testid="job-pay-rate-input" />
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">Job Location *</label>
+                  <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">{t("Job Location *" )}</label>
                   <AddressAutocomplete required value={jobForm.address} testId="job-address-input" placeholder="123 Main St, Miami, FL"
                     onChange={v => setJobForm(f => ({ ...f, address: v, lat: null, lng: null }))}
                     onSelect={({ address, lat, lng, city, state }) => setJobForm(f => ({ ...f, address, lat, lng, city, state }))} />

@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import axios from "axios";
 import { Eye, EyeOff, Briefcase, Users, ArrowLeft, CheckCircle } from "lucide-react";
 
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+const API = `${import.meta.env.REACT_APP_BACKEND_URL}/api`;
 const HERO_BG = "https://images.unsplash.com/photo-1693478501743-799eefbc0ecd?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA4Mzl8MHwxfHNlYXJjaHwxfHxjb25zdHJ1Y3Rpb24lMjBzaXRlJTIwdGVhbSUyMHdvcmtpbmd8ZW58MHx8fHwxNzczMzk4OTM5fDA&ixlib=rb-4.1.0&q=85";
 
 const passwordError = (pw) => {
@@ -311,12 +311,12 @@ export default function AuthPage() {
               <button onClick={() => setRole("crew")}
                 className={`flex-1 flex flex-col items-center gap-1.5 p-3 rounded-xl border-2 font-bold text-sm transition-all ${role === "crew" ? "border-[#0000FF] bg-blue-50 dark:bg-blue-950 text-[#0000FF]" : "border-slate-200 dark:border-slate-700 text-slate-500 hover:border-slate-300"}`}
                 data-testid="role-crew-btn">
-                <Users className="w-5 h-5" /> Crew Member
+                <Users className="w-5 h-5" /> Worker / Tasker
               </button>
               <button onClick={() => setRole("contractor")}
                 className={`flex-1 flex flex-col items-center gap-1.5 p-3 rounded-xl border-2 font-bold text-sm transition-all ${role === "contractor" ? "border-[#0000FF] bg-blue-50 dark:bg-blue-950 text-[#0000FF]" : "border-slate-200 dark:border-slate-700 text-slate-500 hover:border-slate-300"}`}
                 data-testid="role-contractor-btn">
-                <Briefcase className="w-5 h-5" /> Contractor
+                <Briefcase className="w-5 h-5" /> Client / Contractor
               </button>
             </div>
           )}
@@ -327,7 +327,7 @@ export default function AuthPage() {
                 <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1.5">Full Name *</label>
                 <input type="text" value={form.name} onChange={e => update("name", e.target.value)}
                   className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
-                  placeholder="John Smith" required data-testid="reg-name-input" />
+                  placeholder="Your name" required data-testid="reg-name-input" />
               </div>
             )}
             {mode === "register" && role === "contractor" && (

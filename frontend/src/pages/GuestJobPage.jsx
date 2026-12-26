@@ -5,11 +5,12 @@ import { toast } from "sonner";
 import { CheckCircle, Loader2 } from "lucide-react";
 import Navbar from "../components/Navbar";
 import AddressAutocomplete from "../components/AddressAutocomplete";
+import { useLanguage } from "../contexts/LanguageContext";
 
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+const API = `${import.meta.env.REACT_APP_BACKEND_URL}/api`;
 const TRADES = ["General Labor", "Carpentry", "Electrical", "Plumbing", "Painting", "Landscaping", "Masonry", "HVAC", "Roofing", "Drywall", "Demolition", "Concrete", "Moving/Hauling", "Cleaning"];
 const field = "w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm bg-white text-slate-900 placeholder:text-slate-400 dark:bg-slate-800 dark:text-white focus:outline-none focus:border-[#0000FF]";
-const EMPTY = { title: "", description: "", trade: "", crew_needed: 1, start_time: "", end_time: "", pay_rate: "", address: "", lat: null, lng: null, city: "", state: "", poster_name: "", poster_email: "", poster_phone: "" };
+const EMPTY = { title: "", description: "", task_type: "one_time_task", trade: "", crew_needed: 1, start_time: "", end_time: "", pay_rate: "", address: "", lat: null, lng: null, city: "", state: "", poster_name: "", poster_email: "", poster_phone: "" };
 
 function Field({ label, children }) {
   return <label className="block"><span className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">{label}</span>{children}</label>;
@@ -17,6 +18,7 @@ function Field({ label, children }) {
 
 // One-time $9.99 job post without an account; the job publishes only after Stripe confirms payment server-side.
 export default function GuestJobPage() {
+  const { t } = useLanguage();
   const [params] = useSearchParams();
   const [form, setForm] = useState(EMPTY);
   const [submitting, setSubmitting] = useState(false);
@@ -77,7 +79,28 @@ export default function GuestJobPage() {
         <h1 className="text-3xl font-extrabold text-[#050A30] dark:text-white mb-1" style={{ fontFamily: "Manrope, sans-serif" }}>Post a Job – No Account Needed</h1>
         <p className="text-slate-600 dark:text-slate-300 mb-6">One-time $9.99. Fill in every detail; we publish after payment is confirmed.</p>
         <form onSubmit={submit} className="card p-6 space-y-4" data-testid="guest-job-form">
-          <Field label="Job title *"><input required minLength={3} className={field} value={form.title} onChange={set("title")} data-testid="guest-title" /></Field>
+          <section className="space-y-2" data-testid="guest-job-type-selector">
+            <div>
+              <h2 className="text-sm font-bold text-[#050A30] dark:text-white">{t("What kind of help do you need?")}</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">{t("Choose the option that best describes the help. You can add details below.")}</p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {[
+                { value: "one_time_task", title: "One-time task", detail: "One specific task, like a garage cleanout, moving furniture, or yard cleanup." },
+                { value: "short_shift", title: "Short shift", detail: "A few hours or a day of help, such as event setup, loading, or cleanup." },
+                { value: "temporary_crew_assistance", title: "Temporary crew assistance", detail: "Extra hands for a work crew, such as carrying materials or holding a ladder." },
+              ].map(option => (
+                <button key={option.value} type="button" onClick={() => setForm(f => ({ ...f, task_type: option.value }))}
+                  aria-pressed={form.task_type === option.value}
+                  className={`text-left rounded-xl border-2 p-3 transition-colors ${form.task_type === option.value ? "border-[#0000FF] bg-blue-50 dark:bg-blue-950/40" : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"}`}
+                  data-testid={`guest-job-type-${option.value}`}>
+                  <span className="block text-sm font-bold text-[#050A30] dark:text-white">{t(option.title)}</span>
+                  <span className="block text-xs leading-relaxed text-slate-600 dark:text-slate-300 mt-1">{t(option.detail)}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+                    <Field label="Job title *"><input required minLength={3} className={field} value={form.title} onChange={set("title")} data-testid="guest-title" /></Field>
           <Field label="Description *"><textarea required minLength={20} rows={4} className={field} value={form.description} onChange={set("description")} data-testid="guest-description" /></Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Trade *"><select required className={field} value={form.trade} onChange={set("trade")} data-testid="guest-trade">

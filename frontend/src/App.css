@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap');
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -86,3 +86,173 @@ h1, h2, h3, h4, h5, h6 {
 .dark .badge-open { background: #166534; color: #DCFCE7; }
 .dark .badge-fulfilled { background: #854D0E; color: #FEF9C3; }
 .dark .badge-in_progress { background: #1E40AF; color: #DBEAFE; }
+
+
+/* DayLaborCrew brand system — opt-in visual skin, independent of app behavior. */
+:root {
+  --dlc-navy: #0B1D36;
+  --dlc-navy-raised: #12294A;
+  --dlc-yellow: #E9FF00;
+  --dlc-cyan: #26A9E0;
+  --dlc-sky: #8CE2FA;
+  --dlc-light: #F4F7FB;
+}
+body.ui-modern {
+  font-family: "Inter", sans-serif;
+  background: var(--dlc-light);
+  color: var(--dlc-navy);
+}
+body.ui-modern h1,
+body.ui-modern h2,
+body.ui-modern h3,
+body.ui-modern h4,
+body.ui-modern h5,
+body.ui-modern h6 {
+  font-family: "Plus Jakarta Sans", "Manrope", sans-serif;
+  letter-spacing: -0.025em;
+}
+html.dark body.ui-modern {
+  background: var(--dlc-navy);
+  color: #F8FBFF;
+}
+body.ui-modern .card {
+  background: #FFFFFF;
+  border: 1px solid #DCE6F0;
+  border-radius: 18px;
+  box-shadow: 0 10px 30px rgba(11,29,54,.07);
+}
+html.dark body.ui-modern .card {
+  background: #12294A;
+  border-color: rgba(140,226,250,.16);
+  box-shadow: 0 14px 34px rgba(0,0,0,.20);
+}
+body.ui-modern nav {
+  background: rgba(11,29,54,.94) !important;
+  border-bottom: 1px solid rgba(140,226,250,.16);
+  box-shadow: 0 12px 30px rgba(4,17,34,.18);
+  backdrop-filter: blur(16px);
+}
+body.ui-modern button,
+body.ui-modern a {
+  transition: background-color .18s ease, color .18s ease, border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+body.ui-modern button[class*="bg-[#0000FF]"],
+body.ui-modern a[class*="bg-[#0000FF]"],
+body.ui-modern .app-btn-primary {
+  background: var(--dlc-yellow) !important;
+  color: var(--dlc-navy) !important;
+  border: 1px solid var(--dlc-yellow) !important;
+  border-radius: 9999px !important;
+  box-shadow: 0 8px 22px rgba(233,255,0,.16);
+}
+body.ui-modern button[class*="bg-[#0000FF]"]:hover,
+body.ui-modern a[class*="bg-[#0000FF]"]:hover,
+body.ui-modern .app-btn-primary:hover {
+  background: #F2FF66 !important;
+  box-shadow: 0 10px 26px rgba(233,255,0,.24);
+  transform: translateY(-1px);
+}
+body.ui-modern button[class*="bg-[#050A30]"],
+body.ui-modern button[class*="bg-[#000C66]"] {
+  background: var(--dlc-navy) !important;
+}
+body.ui-modern [class*="text-[#7EC8E3]"],
+body.ui-modern [class*="text-[#8CE2FA]"] { color: var(--dlc-sky) !important; }
+body.ui-modern [class*="text-[#0000FF]"] { color: var(--dlc-cyan) !important; }
+body.ui-modern [class*="border-[#7EC8E3]"] { border-color: rgba(140,226,250,.5) !important; }
+body.ui-modern input,
+body.ui-modern select,
+body.ui-modern textarea {
+  border-radius: 12px;
+}
+body.ui-modern input:focus,
+body.ui-modern select:focus,
+body.ui-modern textarea:focus {
+  outline: none;
+  border-color: var(--dlc-cyan) !important;
+  box-shadow: 0 0 0 3px rgba(38,169,224,.15);
+}
+body.ui-modern .rounded-lg { border-radius: 14px; }
+body.ui-modern .rounded-xl { border-radius: 18px; }
+body.ui-modern .rounded-2xl { border-radius: 22px; }
+body.ui-modern .shadow-lg { box-shadow: 0 14px 34px rgba(11,29,54,.12); }
+html.dark body.ui-modern [class*="bg-slate-50"],
+html.dark body.ui-modern [class*="bg-white"] {
+  background-color: #102541 !important;
+}
+html.dark body.ui-modern [class*="border-slate-200"],
+html.dark body.ui-modern [class*="border-slate-300"] {
+  border-color: rgba(140,226,250,.16) !important;
+}
+html.dark body.ui-modern [class*="text-[#050A30]"],
+html.dark body.ui-modern [class*="text-slate-700"],
+html.dark body.ui-modern [class*="text-slate-800"] {
+  color: #F4F8FC !important;
+}
+html:not(.dark) body.ui-modern [class*="text-[#050A30]"] { color: var(--dlc-navy) !important; }
+body.ui-modern [class*="bg-[#050A30]"] { background-color: var(--dlc-navy) !important; }
+body.ui-modern [class*="bg-[#0000FF]"] { background-color: var(--dlc-yellow) !important; }
+body.ui-modern .text-white { text-shadow: none; }
+body.ui-modern .pulse-glow { animation: dlc-cyan-pulse 2.4s infinite; }
+@keyframes dlc-cyan-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(38,169,224,.30); }
+  50% { box-shadow: 0 0 0 9px rgba(38,169,224,0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.ui-modern *, body.ui-modern *::before, body.ui-modern *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
+}
+
+
+/* Shared surfaces and cinematic landing treatment for the refreshed skin. */
+body.ui-modern [class*="bg-slate-50"],
+body.ui-modern [class*="bg-white"] {
+  background-color: #F4F7FB;
+}
+body.ui-modern [class*="border-slate-200"],
+body.ui-modern [class*="border-slate-300"] {
+  border-color: #DCE6F0;
+}
+html.dark body.ui-modern [class*="bg-slate-50"],
+html.dark body.ui-modern [class*="bg-white"] {
+  background-color: #102541 !important;
+}
+html.dark body.ui-modern [class*="border-slate-200"],
+html.dark body.ui-modern [class*="border-slate-300"] {
+  border-color: rgba(140,226,250,.16) !important;
+}
+body.ui-modern section.relative.min-h-screen {
+  isolation: isolate;
+  overflow: hidden;
+}
+body.ui-modern section.relative.min-h-screen::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  right: 0;
+  width: min(43%, 620px);
+  height: 100%;
+  pointer-events: none;
+  background: linear-gradient(145deg, rgba(18,41,74,.20), rgba(11,29,54,.58));
+  border-left: 1px solid rgba(140,226,250,.16);
+  clip-path: polygon(28% 0,100% 0,100% 100%,0 100%);
+}
+body.ui-modern section.relative.min-h-screen > div:first-child {
+  position: relative;
+  z-index: 1;
+}
+body.ui-modern section.relative.min-h-screen h1 span {
+  color: var(--dlc-yellow) !important;
+  text-shadow: 0 0 28px rgba(233,255,0,.12);
+}
+body.ui-modern section.relative.min-h-screen a[class*="border"] {
+  border-radius: 9999px;
+}
+@media (max-width: 767px) {
+  body.ui-modern section.relative.min-h-screen::after { width: 24%; opacity: .45; }
+}

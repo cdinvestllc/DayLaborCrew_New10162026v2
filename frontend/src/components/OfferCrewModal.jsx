@@ -3,7 +3,7 @@ import axios from "axios";
 import { toast } from "sonner";
 import { Send, X } from "lucide-react";
 
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+const API = `${import.meta.env.REACT_APP_BACKEND_URL}/api`;
 
 // Contractor sends one of their open jobs to a specific crew member.
 export default function OfferCrewModal({ crew, jobs: providedJobs, onClose }) {

@@ -1,6 +1,4 @@
 import React, { useEffect, useRef, useState, useCallback } from "react";
-import maplibregl from "maplibre-gl";
-import "maplibre-gl/dist/maplibre-gl.css";
 import { Navigation } from "lucide-react";
 import { resolveImageUrl, toLngLat, initials } from "../lib/media";
 
@@ -116,6 +114,7 @@ export default function MapComponent({
 }) {
   const mapContainer = useRef(null);
   const mapRef = useRef(null);
+  const mapApiRef = useRef(null);
   const markersRef = useRef([]);
   const [mapReady, setMapReady] = useState(false);
   const prevFlyTo = useRef(null);
@@ -133,37 +132,77 @@ export default function MapComponent({
     }
   }, [userLocation]);
 
-  // Init map
+  // Load MapLibre only when the map approaches the viewport.
   useEffect(() => {
-    if (!mapContainer.current || mapRef.current) return;
-    const map = new maplibregl.Map({
-      container: mapContainer.current,
-      style: OSM_STYLE,
-      center: toLngLat(userLocation) || US_CENTER,
-      zoom: toLngLat(userLocation) ? 11 : 4,
-      maxBounds: [[-180, -85], [180, 85]],
-      attributionControl: true,
-    });
+    const container = mapContainer.current;
+    if (!container || mapRef.current) return;
 
-    // Navigation controls (zoom in/out + compass)
-    map.addControl(new maplibregl.NavigationControl({ showCompass: true, showZoom: true }), "top-right");
+    let disposed = false;
+    let observer = null;
 
-    // Geolocate control
-    map.addControl(new maplibregl.GeolocateControl({
-      positionOptions: { enableHighAccuracy: true },
-      trackUserLocation: false,
-      showAccuracyCircle: false,
-    }), "top-right");
+    const initializeMap = async () => {
+      try {
+        const mapApi = await import("./maps/maplibreEngine");
+        if (disposed || !mapContainer.current || mapRef.current) return;
 
-    map.on("load", () => { setMapReady(true); map.resize(); });
-    map.on("error", (e) => {
-      // suppress tile errors (OSM throttle)
-      if (e?.error?.status === 429) return;
-    });
+        mapApiRef.current = mapApi;
+        const map = new mapApi.Map({
+          container: mapContainer.current,
+          style: OSM_STYLE,
+          center: toLngLat(userLocation) || US_CENTER,
+          zoom: toLngLat(userLocation) ? 11 : 4,
+          maxBounds: [[-180, -85], [180, 85]],
+          attributionControl: true,
+        });
 
-    mapRef.current = map;
+        mapRef.current = map;
+
+        // Navigation controls (zoom in/out + compass)
+        map.addControl(new mapApiRef.current.NavigationControl({ showCompass: true, showZoom: true }), "top-right");
+
+        // Geolocate control
+        map.addControl(new mapApiRef.current.GeolocateControl({
+          positionOptions: { enableHighAccuracy: true },
+          trackUserLocation: false,
+          showAccuracyCircle: false,
+        }), "top-right");
+
+        map.on("load", () => {
+          if (disposed) return;
+          setMapReady(true);
+          map.resize();
+        });
+        map.on("error", (e) => {
+          // suppress tile errors (OSM throttle)
+          if (e?.error?.status === 429) return;
+        });
+      } catch (error) {
+        if (!disposed) console.error("Map failed to load", error);
+      }
+    };
+
+    if (typeof IntersectionObserver === "undefined") {
+      initializeMap();
+    } else {
+      observer = new IntersectionObserver((entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer?.disconnect();
+          observer = null;
+          initializeMap();
+        }
+      }, { rootMargin: "160px 0px", threshold: 0.01 });
+      observer.observe(container);
+    }
+
     return () => {
-      if (mapRef.current) { mapRef.current.remove(); mapRef.current = null; setMapReady(false); }
+      disposed = true;
+      observer?.disconnect();
+      if (mapRef.current) {
+        mapRef.current.remove();
+        mapRef.current = null;
+      }
+      mapApiRef.current = null;
+      setMapReady(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -186,7 +225,7 @@ export default function MapComponent({
 
   // Render markers
   useEffect(() => {
-    if (!mapRef.current || !mapReady) return;
+    if (!mapRef.current || !mapReady || !mapApiRef.current) return;
     markersRef.current.forEach((m) => m.remove());
     markersRef.current = [];
 
@@ -197,8 +236,8 @@ export default function MapComponent({
     if (userLngLat) {
       const dot = el("div", "width:18px;height:18px;background:#10B981;border-radius:50%;border:3px solid white;box-shadow:0 0 0 6px rgba(16,185,129,0.25);cursor:default");
       dot.title = "Your Location";
-      add(new maplibregl.Marker({ element: dot }).setLngLat(userLngLat)
-        .setPopup(new maplibregl.Popup({ offset: 14, closeButton: false }).setDOMContent(
+      add(new mapApiRef.current.Marker({ element: dot }).setLngLat(userLngLat)
+        .setPopup(new mapApiRef.current.Popup({ offset: 14, closeButton: false }).setDOMContent(
           el("div", "font-family:Inter,sans-serif;font-size:12px;font-weight:bold;color:#047857;padding:2px 4px", "Your Location"))));
     }
 
@@ -213,8 +252,8 @@ export default function MapComponent({
       pin.addEventListener("mouseenter", () => { pin.style.transform = "rotate(-45deg) scale(1.2)"; });
       pin.addEventListener("mouseleave", () => { pin.style.transform = "rotate(-45deg) scale(1)"; });
       if (onJobClick) pin.addEventListener("click", () => onJobClick(job));
-      add(new maplibregl.Marker({ element: pin }).setLngLat(lngLat)
-        .setPopup(new maplibregl.Popup({ offset: 24, maxWidth: "240px" }).setDOMContent(jobPopupNode(job))));
+      add(new mapApiRef.current.Marker({ element: pin }).setLngLat(lngLat)
+        .setPopup(new mapApiRef.current.Popup({ offset: 24, maxWidth: "240px" }).setDOMContent(jobPopupNode(job))));
     });
 
     crew.forEach((member) => {
@@ -233,8 +272,8 @@ export default function MapComponent({
       } else {
         dot.textContent = initials(member.name);
       }
-      add(new maplibregl.Marker({ element: dot }).setLngLat(lngLat)
-        .setPopup(new maplibregl.Popup({ offset: 18, closeButton: true, maxWidth: "240px" }).setDOMContent(crewPopupNode(member, onCrewOffer))));
+      add(new mapApiRef.current.Marker({ element: dot }).setLngLat(lngLat)
+        .setPopup(new mapApiRef.current.Popup({ offset: 18, closeButton: true, maxWidth: "240px" }).setDOMContent(crewPopupNode(member, onCrewOffer))));
     });
     return () => { markersRef.current.forEach((m) => m.remove()); markersRef.current = []; };
   }, [jobs, crew, userLocation, mapReady, distanceFilter, onJobClick, onCrewOffer]);

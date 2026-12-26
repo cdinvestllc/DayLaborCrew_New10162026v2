@@ -5,7 +5,7 @@ import { ImagePlus, Mic, MicOff, X } from "lucide-react";
 import SafeImage from "./SafeImage";
 import { resolveImageUrl } from "../lib/media";
 
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+const API = `${import.meta.env.REACT_APP_BACKEND_URL}/api`;
 const SpeechRecognition = typeof window !== "undefined" ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
 
 // Optional job photos + browser voice dictation that appends to the description (user reviews before publishing).

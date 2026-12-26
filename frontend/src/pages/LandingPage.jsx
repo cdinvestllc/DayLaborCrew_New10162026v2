@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { useTheme } from "../contexts/ThemeContext";
+import { useLanguage } from "../contexts/LanguageContext";
 import { MapPin, Zap, Star, Users, Briefcase, Shield, Clock, ChevronRight, Sun, Moon, ArrowRight, CheckCircle, Smartphone } from "lucide-react";
 
 const HERO_BG = "https://images.unsplash.com/photo-1760009436767-d154e930e55c?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjV8MHwxfHNlYXJjaHwzfHxjb25zdHJ1Y3Rpb24lMjBzaXRlJTIwdGVhbSUyMHdvcmtpbmd8ZW58MHx8fHwxNzczMzk4OTM5fDA&ixlib=rb-4.1.0&q=85";
@@ -19,9 +20,9 @@ const HOW_WORKERS = [
 ];
 
 const HOW_CONTRACTORS = [
-  { step: "01", title: "Post a Job Instantly", desc: "Describe what you need, set pay rate, and go live." },
-  { step: "02", title: "Find Local Workers", desc: "See available crew near you on the live map." },
-  { step: "03", title: "Fill Positions Fast", desc: "Crew members accept within minutes. Problem solved." },
+  { step: "01", title: "Post a Job Instantly", desc: "Describe the task, when you need help, how many people, and what the pay is." },
+  { step: "02", title: "Find Local Workers", desc: "Connect with available local workers for a one-time task or short shift." },
+  { step: "03", title: "Fill Positions Fast", desc: "Coordinate the work, complete the task, and build trusted connections." },
 ];
 
 const STATS = [
@@ -32,7 +33,8 @@ const STATS = [
 ];
 
 export default function LandingPage() {
-  const { theme, toggleTheme } = useTheme();
+  const { theme, toggleTheme, uiStyle } = useTheme();
+  const { lang, toggleLang, t } = useLanguage();
   const [activeTab, setActiveTab] = useState("workers");
   const [visible, setVisible] = useState(false);
 
@@ -46,20 +48,19 @@ export default function LandingPage() {
       <nav className="bg-[#050A30] sticky top-0 z-50 shadow-lg">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="w-9 h-9 bg-[#0000FF] rounded-lg flex items-center justify-center">
-              <Briefcase className="w-5 h-5 text-white" />
-            </div>
+            {uiStyle === "modern" ? <img src="/daylaborcrew-mark.svg" alt="DayLaborCrew" className="w-10 h-10 rounded-xl object-cover" /> : <div className="w-9 h-9 bg-[#0000FF] rounded-lg flex items-center justify-center"><Briefcase className="w-5 h-5 text-white" /></div>}
             <div className="hidden sm:block">
-              <div className="text-white font-extrabold text-lg" style={{ fontFamily: "Manrope, sans-serif" }}>TheDayLaborers</div>
-              <div className="text-[#7EC8E3] text-xs">A Blue Collar ME Company</div>
+              <div className="text-white font-extrabold text-lg" style={{ fontFamily: "Manrope, sans-serif" }}>{uiStyle === "modern" ? "DayLaborCrew" : "TheDayLaborers"}</div>
+              <div className="text-[#7EC8E3] text-xs">{uiStyle === "modern" ? "Work. Connect. Grow." : "A Blue Collar ME Company"}</div>
             </div>
           </div>
           <div className="flex items-center gap-3">
+            <button onClick={toggleLang} className="text-[#7EC8E3] px-2 py-2 text-xs font-bold" aria-label="Switch language" data-testid="landing-language-toggle">{lang.toUpperCase()}</button>
             <button onClick={toggleTheme} className="text-[#7EC8E3] p-2" data-testid="landing-theme-toggle">
               {theme === "dark" ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
             </button>
-            <Link to="/auth?mode=login" className="text-white hover:text-[#7EC8E3] font-semibold text-sm" data-testid="landing-login-btn">Log In</Link>
-            <Link to="/auth?mode=register" className="bg-[#0000FF] text-white px-4 py-2 rounded-lg font-bold text-sm hover:bg-blue-700 transition-colors" data-testid="landing-signup-btn">Sign Up Free</Link>
+            <Link to="/auth?mode=login" className="text-white hover:text-[#7EC8E3] font-semibold text-sm" data-testid="landing-login-btn">{t("Log In")}</Link>
+            <Link to="/auth?mode=register" className="bg-[#0000FF] text-white px-4 py-2 rounded-lg font-bold text-sm hover:bg-blue-700 transition-colors" data-testid="landing-signup-btn">{t("Sign Up Free")}</Link>
           </div>
         </div>
       </nav>
@@ -73,25 +74,25 @@ export default function LandingPage() {
           <div className={`max-w-3xl transition-all duration-700 ${visible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-8"}`}>
             <div className="inline-flex items-center gap-2 bg-[#0000FF]/20 border border-[#0000FF]/40 rounded-full px-4 py-1.5 mb-6">
               <div className="w-2 h-2 bg-[#7EC8E3] rounded-full animate-pulse" />
-              <span className="text-[#7EC8E3] text-sm font-medium">Live Jobs Available Now</span>
+              <span className="text-[#7EC8E3] text-sm font-medium">{t("Live Jobs Available Now")}</span>
             </div>
             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-white mb-6 leading-tight" style={{ fontFamily: "Manrope, sans-serif" }}>
-              Find Work Today.<br />
-              <span className="text-[#7EC8E3]">Find Workers Now.</span>
+              {t("Need a Helping Hand?")}<br />
+              <span className="text-[#7EC8E3]">{t("Ready to Earn?")}</span>
             </h1>
             <p className="text-lg sm:text-xl text-slate-300 mb-10 max-w-xl leading-relaxed">
-              The on-demand blue collar workforce marketplace. Contractors hire instantly. Crew members work when they want.
+              More than a neighbor lending a hand. Less than a full-scale project. Find reliable local help for one-time tasks, a few hours of work, or short-term labor — or earn money on your own schedule.
             </p>
             <div className="flex flex-col sm:flex-row gap-4">
               <Link to="/auth?mode=register&role=crew"
                 className="flex items-center justify-center gap-2 bg-[#0000FF] text-white px-8 py-4 rounded-xl font-bold text-lg hover:bg-blue-700 transition-all hover:scale-105 shadow-lg shadow-blue-900/50"
                 data-testid="hero-crew-signup">
-                <Users className="w-5 h-5" /> Crew Member Sign Up
+                <Users className="w-5 h-5" /> Find Flexible Work
               </Link>
               <Link to="/auth?mode=register&role=contractor"
                 className="flex items-center justify-center gap-2 bg-white text-[#050A30] px-8 py-4 rounded-xl font-bold text-lg hover:bg-slate-100 transition-all hover:scale-105 shadow-lg"
                 data-testid="hero-contractor-signup">
-                <Briefcase className="w-5 h-5" /> Contractor Sign Up
+                <Briefcase className="w-5 h-5" /> I Need Help With a Task
               </Link>
             </div>
             <div className="flex flex-col sm:flex-row gap-3 mt-4">
@@ -106,13 +107,30 @@ export default function LandingPage() {
                 <Smartphone className="w-4 h-4" /> Our App
               </Link>
             </div>
-            <p className="text-slate-400 text-sm mt-4">Free 30-day trial &bull; No credit card required</p>
+            <p className="text-slate-400 text-sm mt-4">Homeowners · Renters · Property Managers · Small Businesses · Contractors</p>
+            <Link to="/post-job" className="inline-flex items-center gap-2 mt-4 text-[#7EC8E3] font-semibold hover:text-white transition-colors" data-testid="hero-one-time-task-link">Post a one-time task — no account required <ArrowRight className="w-4 h-4" /></Link>
           </div>
         </div>
 
         {/* Scroll indicator */}
         <div className="absolute bottom-8 left-1/2 -translate-x-1/2 animate-bounce">
           <ChevronRight className="w-6 h-6 text-[#7EC8E3] rotate-90" />
+        </div>
+      </section>
+
+      {/* Marketplace audiences and one-time task examples */}
+      <section className="py-16 bg-slate-50 dark:bg-[#0F172A]" data-testid="marketplace-audiences">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center max-w-3xl mx-auto mb-10">
+            <h2 className="text-3xl sm:text-4xl font-extrabold text-[#050A30] dark:text-white mb-4" style={{ fontFamily: "Manrope, sans-serif" }}>Not every job is a big project.</h2>
+            <p className="text-slate-600 dark:text-slate-300 text-lg">Sometimes you just need another set of hands. DayLaborCrew is for one-time tasks, short shifts, and temporary help — between doing it all yourself and hiring a full-service contractor.</p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div className="card p-6"><h3 className="font-extrabold text-xl text-[#050A30] dark:text-white mb-2">Homeowners & everyday clients</h3><p className="text-sm text-slate-500 dark:text-slate-300 mb-4">Garage cleanouts, moving and lifting, yard cleanup, furniture assembly, event setup, seasonal chores, and help around the property.</p><Link to="/post-job" className="text-[#0000CC] dark:text-[#7EC8E3] font-bold text-sm">Post a one-time task →</Link></div>
+            <div className="card p-6"><h3 className="font-extrabold text-xl text-[#050A30] dark:text-white mb-2">Property managers & businesses</h3><p className="text-sm text-slate-500 dark:text-slate-300 mb-4">Turnover assistance, cleanups, moving supplies, event support, grounds work, maintenance assistance, and temporary staffing.</p><Link to="/auth?mode=register&role=contractor" className="text-[#0000CC] dark:text-[#7EC8E3] font-bold text-sm">Create a client account →</Link></div>
+            <div className="card p-6"><h3 className="font-extrabold text-xl text-[#050A30] dark:text-white mb-2">Contractors & skilled trades</h3><p className="text-sm text-slate-500 dark:text-slate-300 mb-4">A laborer to hold a ladder, carry materials, help with a delivery, assist a crew, or cover a short-term labor need.</p><Link to="/auth?mode=register&role=contractor" className="text-[#0000CC] dark:text-[#7EC8E3] font-bold text-sm">Find extra hands →</Link></div>
+          </div>
+          <div className="text-center mt-8"><p className="text-slate-600 dark:text-slate-300 mb-3">Looking to earn? Find a few hours of work, a day of income, or occasional jobs that fit your schedule.</p><Link to="/auth?mode=register&role=crew" className="inline-flex items-center gap-2 bg-[#0000FF] text-white px-6 py-3 rounded-xl font-bold">Join as a worker <ArrowRight className="w-4 h-4" /></Link></div>
         </div>
       </section>
 
@@ -135,10 +153,10 @@ export default function LandingPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-14">
             <h2 className="text-3xl sm:text-4xl font-extrabold text-[#050A30] dark:text-white mb-4" style={{ fontFamily: "Manrope, sans-serif" }}>
-              Built for the Blue Collar Workforce
+              A Helping Hand for Real Life
             </h2>
             <p className="text-slate-500 dark:text-slate-400 text-lg max-w-xl mx-auto">
-              Real-time technology that puts money in your pocket and workers at your job site.
+              From everyday tasks to job-site assistance, DayLaborCrew connects people who need an extra set of hands with people ready to work.
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -201,19 +219,19 @@ export default function LandingPage() {
       <section className="py-20 bg-[#050A30]">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <h2 className="text-3xl sm:text-4xl font-extrabold text-white mb-4" style={{ fontFamily: "Manrope, sans-serif" }}>
-            Ready to Get to Work?
+            Need Help Getting Something Done?
           </h2>
-          <p className="text-[#7EC8E3] text-lg mb-8">Join thousands of workers and contractors already on the platform.</p>
+          <p className="text-[#7EC8E3] text-lg mb-8">Whether it is one task, one shift, or an extra pair of hands, there is a place for you here.</p>
           <div className="flex flex-col sm:flex-row justify-center gap-4">
             <Link to="/auth?mode=register&role=crew"
               className="flex items-center justify-center gap-2 bg-[#0000FF] text-white px-8 py-4 rounded-xl font-bold text-lg hover:bg-blue-700 transition-all"
               data-testid="cta-crew-btn">
-              I Want to Work <ArrowRight className="w-5 h-5" />
+              I Want to Find Work <ArrowRight className="w-5 h-5" />
             </Link>
             <Link to="/auth?mode=register&role=contractor"
               className="flex items-center justify-center gap-2 border-2 border-white text-white px-8 py-4 rounded-xl font-bold text-lg hover:bg-white hover:text-[#050A30] transition-all"
               data-testid="cta-contractor-btn">
-              I Need Crew <ArrowRight className="w-5 h-5" />
+              I Need Help With a Task <ArrowRight className="w-5 h-5" />
             </Link>
           </div>
         </div>
@@ -230,14 +248,14 @@ export default function LandingPage() {
                 </div>
                 <span className="text-white font-extrabold" style={{ fontFamily: "Manrope, sans-serif" }}>TheDayLaborers</span>
               </div>
-              <p className="text-slate-400 text-sm max-w-xs">A Blue Collar ME Company. Connecting workers and contractors nationwide.</p>
+              <p className="text-slate-400 text-sm max-w-xs">A Blue Collar ME Company. Connecting people who need a hand with people ready to work — for one-time tasks, short shifts, and temporary labor.</p>
             </div>
             <div className="grid grid-cols-2 gap-8 text-sm">
               <div>
                 <h4 className="text-white font-semibold mb-3">Platform</h4>
                 <div className="space-y-2">
                   <Link to="/auth?mode=register&role=crew" className="block text-slate-400 hover:text-white transition-colors">Find Work</Link>
-                  <Link to="/auth?mode=register&role=contractor" className="block text-slate-400 hover:text-white transition-colors">Hire Crew</Link>
+                  <Link to="/auth?mode=register&role=contractor" className="block text-slate-400 hover:text-white transition-colors">Find Task Help</Link>
                   <Link to="/auth?mode=login" className="block text-slate-400 hover:text-white transition-colors">Log In</Link>
                   <Link to="/post-job" className="block text-slate-400 hover:text-white transition-colors" data-testid="footer-guest-post">Post a Job – No Account ($9.99)</Link>
                 </div>

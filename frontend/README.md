@@ -1,70 +1,31 @@
-# Getting Started with Create React App
+# DayLaborCrew frontend
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+The frontend is a React 19 application built with Vite. The production bundle is written to `build/` to preserve the existing CRA artifact directory convention.
 
-## Available Scripts
+## Development
 
-In the project directory, you can run:
+```bash
+npm ci --legacy-peer-deps
+npm start
+```
 
-### `npm start`
+The Vite development server listens on port 3000.
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+## Production build and preview
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+```bash
+npm run build
+npm run preview
+```
 
-### `npm test`
+The production output is `build/`. The custom PWA service worker remains at `public/sw.js` and is registered at the same-origin path `/sw.js`.
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+## Browser-facing environment variables
 
-### `npm run build`
+Preferred public browser settings are `VITE_BACKEND_URL`, `VITE_PAYPAL_CLIENT_ID`, and `VITE_VAPID_PUBLIC_KEY`. For compatibility, the Vite config individually bridges only the three exact legacy `REACT_APP_*` names to those public values so existing Emergent settings can continue working during preview validation. The broad `REACT_APP_*` prefix is no longer exposed to the browser. Never put Stripe secrets, PayPal secrets, private VAPID keys, JWT secrets, or other server credentials in browser-prefixed variables.
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+## Rollback and legacy tooling
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+This branch is isolated from PR #1. To roll back the migration, return to the PR #1 development branch; this branch intentionally does not expose CRA start/build commands because its HTML and JSX entry points have been moved for Vite.
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
-
-### `npm run eject`
-
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
-
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
-
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
-
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
-
-## Learn More
-
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
-
-### Code Splitting
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
-
-### Analyzing the Bundle Size
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
-
-### Making a Progressive Web App
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+The legacy CRACO/CRA packages and configuration remain temporarily in the dependency tree only while the Emergent visual-edit integration is investigated. They are not used by the Vite scripts and should not be removed until a supported preview integration or explicit retirement decision is recorded. No frontend Jest tests were found in the tracked source inventory.

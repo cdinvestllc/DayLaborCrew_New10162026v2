@@ -1,107 +1,112 @@
-/* TheDayLaborers Service Worker v2.0 — Offline + Push */
-const CACHE_NAME = "daylaborers-v2";
-const API_CACHE = "daylaborers-public-api-v3";
-
-const STATIC_ASSETS = ["/", "/manifest.json", "/offline.html"];
-
-// API routes to cache for offline browsing
+/* DayLaborCrew service worker v2.1 — safe offline shell + push */
+const CACHE_NAME = "daylaborcrew-shell-v3";
+const API_CACHE = "daylaborcrew-public-api-v3";
+const STATIC_ASSETS = ["/", "/manifest.json", "/offline.html", "/daylaborcrew-mark.svg"];
 const CACHEABLE_API_PATHS = new Set([
   "/api/public/settings",
   "/api/public/verified-contractors",
   "/api/payments/plans"
 ]);
 
-// ─── Install ──────────────────────────────────────────────────────────────────
-self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then(cache =>
-      cache.addAll(STATIC_ASSETS).catch(() => {})
-    )
-  );
-  self.skipWaiting();
+self.addEventListener("install", event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    // Cache each asset independently: one optional asset must not cancel the app shell.
+    await Promise.allSettled(STATIC_ASSETS.map(asset => cache.add(asset)));
+    await self.skipWaiting();
+  })());
 });
 
-// ─── Activate ─────────────────────────────────────────────────────────────────
-self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(
-        keys.filter(k => ![CACHE_NAME, API_CACHE].includes(k)).map(k => caches.delete(k))
-      )
-    )
-  );
-  self.clients.claim();
+self.addEventListener("activate", event => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(key =>
+      key.startsWith("daylaborers-") || key.startsWith("daylaborcrew-")
+    ).filter(key => ![CACHE_NAME, API_CACHE].includes(key)).map(key => caches.delete(key)));
+    await self.clients.claim();
+  })());
 });
 
-// ─── Fetch ────────────────────────────────────────────────────────────────────
-self.addEventListener("fetch", (event) => {
-  const url = new URL(event.request.url);
+self.addEventListener("fetch", event => {
+  const request = event.request;
+  if (request.method !== "GET") return;
 
-  if (event.request.method !== "GET") return;
-  if (!["http:", "https:"].includes(url.protocol)) return;
+  const url = new URL(request.url);
+  // Never cache third-party assets or cross-origin API responses.
+  if (url.origin !== self.location.origin || !["http:", "https:"].includes(url.protocol)) return;
 
-  // Only explicitly public, non-personal API responses may enter the shared cache.
-  // Authenticated endpoints (including /api/jobs/) always require a live network response.
   if (url.pathname.startsWith("/api/")) {
-    const isPublicCacheable = CACHEABLE_API_PATHS.has(url.pathname);
-    event.respondWith(
-      fetch(event.request).then(async (res) => {
-        const cacheControl = (res.headers.get("Cache-Control") || "").toLowerCase();
-        if (isPublicCacheable && res.ok && !cacheControl.includes("private") && !cacheControl.includes("no-store")) {
-          const clone = res.clone();
-          const cache = await caches.open(API_CACHE);
-          await cache.put(event.request, clone);
-        }
-        return res;
-      }).catch(async () => {
-        if (!isPublicCacheable) throw new Error("Authenticated API is unavailable offline");
-        const cached = await caches.match(event.request);
-        if (cached) return cached;
-        throw new Error("Public API is unavailable offline");
-      })
-    );
+    const cacheable = CACHEABLE_API_PATHS.has(url.pathname);
+    event.respondWith(fetch(request).then(async response => {
+      const control = (response.headers.get("Cache-Control") || "").toLowerCase();
+      if (cacheable && response.ok && !control.includes("private") && !control.includes("no-store")) {
+        const cache = await caches.open(API_CACHE);
+        await cache.put(request, response.clone());
+      }
+      return response;
+    }).catch(async () => {
+      if (!cacheable) return new Response(JSON.stringify({detail:"This information requires a connection."}), {
+        status: 503, headers: {"Content-Type":"application/json", "Cache-Control":"no-store"}
+      });
+      return (await caches.match(request)) || new Response(JSON.stringify({detail:"Public information is not available offline."}), {
+        status: 503, headers: {"Content-Type":"application/json", "Cache-Control":"no-store"}
+      });
+    }));
     return;
   }
 
-  // Static assets: stale-while-revalidate
-  event.respondWith(
-    caches.match(event.request).then(cached => {
-      const network = fetch(event.request).then(res => {
-        if (res.ok) {
-          caches.open(CACHE_NAME).then(c => c.put(event.request, res.clone()));
-        }
-        return res;
-      });
-      return cached || network;
-    })
-  );
+  if (request.mode === "navigate") {
+    event.respondWith(fetch(request).then(async response => {
+      if (response.ok) {
+        const cache = await caches.open(CACHE_NAME);
+        await cache.put("/", response.clone());
+      }
+      return response;
+    }).catch(async () => {
+      const cached = await caches.match(request) || await caches.match("/");
+      return cached || await caches.match("/offline.html") || Response.error();
+    }));
+    return;
+  }
+
+  const staticAsset = url.pathname.startsWith("/assets/")
+    || ["/manifest.json", "/daylaborcrew-mark.svg"].includes(url.pathname);
+  // Cache only built bundles and explicit public shell files, never arbitrary
+  // same-origin uploads, user content, or dynamic HTML endpoints.
+  if (!staticAsset) return;
+
+  event.respondWith(caches.match(request).then(cached => {
+    const network = fetch(request).then(async response => {
+      if (response.ok) {
+        const cache = await caches.open(CACHE_NAME);
+        await cache.put(request, response.clone());
+      }
+      return response;
+    });
+    return cached || network;
+  }));
 });
 
-// ─── Push Notifications ───────────────────────────────────────────────────────
-self.addEventListener("push", (event) => {
-  let data = { title: "TheDayLaborers", body: "You have a new notification.", icon: "/logo192.png", url: "/" };
-  try { if (event.data) data = { ...data, ...event.data.json() }; } catch {}
-
-  event.waitUntil(
-    self.registration.showNotification(data.title, {
-      body: data.body,
-      icon: data.icon || "/logo192.png",
-      badge: "/logo192.png",
-      tag: data.tag || "daylaborers-notification",
-      requireInteraction: false,
-      data: { url: data.url }
-    })
-  );
+self.addEventListener("push", event => {
+  let data = {title:"DayLaborCrew", body:"You have a new notification.", icon:"/daylaborcrew-mark.svg", url:"/"};
+  try { if (event.data) data = {...data, ...event.data.json()}; } catch {}
+  event.waitUntil(self.registration.showNotification(data.title, {
+    body:data.body, icon:data.icon || "/daylaborcrew-mark.svg",
+    badge:"/daylaborcrew-mark.svg", tag:data.tag || "daylaborcrew-notification",
+    requireInteraction:false, data:{url:data.url || "/"}
+  }));
 });
 
-self.addEventListener("notificationclick", (event) => {
+self.addEventListener("notificationclick", event => {
   event.notification.close();
-  const targetUrl = event.notification.data?.url || "/";
-  event.waitUntil(
-    clients.matchAll({ type: "window", includeUncontrolled: true }).then(windowClients => {
-      const existing = windowClients.find(c => c.url === targetUrl && "focus" in c);
-      if (existing) return existing.focus();
-      if (clients.openWindow) return clients.openWindow(targetUrl);
-    })
-  );
+  let target = "/";
+  try {
+    const candidate = new URL(event.notification.data?.url || "/", self.location.origin);
+    if (candidate.origin === self.location.origin) target = candidate.href;
+  } catch {}
+  event.waitUntil(self.clients.matchAll({type:"window", includeUncontrolled:true}).then(windows => {
+    const existing = windows.find(client => client.url === target && "focus" in client);
+    if (existing) return existing.focus();
+    return self.clients.openWindow ? self.clients.openWindow(target) : undefined;
+  }));
 });

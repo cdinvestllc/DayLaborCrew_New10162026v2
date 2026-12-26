@@ -1,32 +1,21 @@
 {
-  "short_name": "DayLaborers",
-  "name": "TheDayLaborers - Blue Collar Workforce",
-  "description": "On-demand blue collar workforce marketplace. Contractors hire instantly. Crew members work when they want.",
+  "id": "/",
+  "short_name": "DayLaborCrew",
+  "name": "DayLaborCrew - Workforce Marketplace",
+  "description": "Connect contractors with local skilled and day labor crews.",
   "icons": [
     {
-      "src": "favicon.ico",
-      "sizes": "64x64 32x32 24x24 16x16",
-      "type": "image/x-icon"
-    },
-    {
-      "src": "logo192.png",
-      "type": "image/png",
-      "sizes": "192x192",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "logo512.png",
-      "type": "image/png",
-      "sizes": "512x512",
-      "purpose": "any maskable"
+      "src": "/daylaborcrew-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
     }
   ],
   "start_url": "/",
   "display": "standalone",
-  "theme_color": "#050A30",
-  "background_color": "#050A30",
+  "theme_color": "#0B1D36",
+  "background_color": "#0B1D36",
   "orientation": "any",
   "scope": "/",
-  "categories": ["productivity", "business"],
-  "screenshots": []
+  "categories": ["productivity", "business"]
 }

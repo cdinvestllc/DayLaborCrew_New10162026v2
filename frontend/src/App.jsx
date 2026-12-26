@@ -6,22 +6,31 @@ import { ThemeProvider } from "./contexts/ThemeContext";
 import { LanguageProvider } from "./contexts/LanguageContext";
 import { WebSocketProvider } from "./contexts/WebSocketContext";
 import { Toaster } from "sonner";
-import LandingPage from "./pages/LandingPage";
-import AuthPage from "./pages/AuthPage";
-import AuthCallback from "./pages/AuthCallback";
-import CrewDashboard from "./pages/CrewDashboard";
-import ContractorDashboard from "./pages/ContractorDashboard";
-import AdminDashboard from "./pages/AdminDashboard";
-import ProfilePage from "./pages/ProfilePage";
-import SubscriptionPage from "./pages/SubscriptionPage";
-import GuestJobPage from "./pages/GuestJobPage";
-import LegalPage from "./pages/LegalPage";
-import AdvertiserPage from "./pages/AdvertiserPage";
-import PublicProfilePage from "./pages/PublicProfilePage";
-import VerifiedContractorsPage from "./pages/VerifiedContractorsPage";
-import AppSettingsPage from "./pages/AppSettingsPage";
-import OurAppPage from "./pages/OurAppPage";
+const LandingPage = React.lazy(() => import("./pages/LandingPage"));
+const AuthPage = React.lazy(() => import("./pages/AuthPage"));
+const AuthCallback = React.lazy(() => import("./pages/AuthCallback"));
+const CrewDashboard = React.lazy(() => import("./pages/CrewDashboard"));
+const ContractorDashboard = React.lazy(() => import("./pages/ContractorDashboard"));
+const AdminDashboard = React.lazy(() => import("./pages/AdminDashboard"));
+const ProfilePage = React.lazy(() => import("./pages/ProfilePage"));
+const SubscriptionPage = React.lazy(() => import("./pages/SubscriptionPage"));
+const GuestJobPage = React.lazy(() => import("./pages/GuestJobPage"));
+const LegalPage = React.lazy(() => import("./pages/LegalPage"));
+const AdvertiserPage = React.lazy(() => import("./pages/AdvertiserPage"));
+const PublicProfilePage = React.lazy(() => import("./pages/PublicProfilePage"));
+const VerifiedContractorsPage = React.lazy(() => import("./pages/VerifiedContractorsPage"));
+const AppSettingsPage = React.lazy(() => import("./pages/AppSettingsPage"));
+const OurAppPage = React.lazy(() => import("./pages/OurAppPage"));
 import PWAInstallPrompt from "./components/PWAInstallPrompt";
+
+function RouteLoadingFallback() {
+  return (
+    <div className="min-h-screen bg-[#050A30] flex items-center justify-center" role="status" aria-live="polite">
+      <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#7EC8E3]" />
+      <span className="sr-only">Loading page...</span>
+    </div>
+  );
+}
 
 function ProtectedRoute({ children, roles }) {
   const { user, loading } = useAuth();
@@ -100,7 +109,9 @@ export default function App() {
       <AuthProvider>
         <BrowserRouter>
           <Toaster position="top-right" richColors />
-          <AppRoutes />
+          <React.Suspense fallback={<RouteLoadingFallback />}>
+            <AppRoutes />
+          </React.Suspense>
           <PWAInstallPrompt />
         </BrowserRouter>
       </AuthProvider>

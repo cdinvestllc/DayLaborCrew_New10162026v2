@@ -1,93 +1,64 @@
-# Frontend build-tool migration assessment: CRA/CRACO to Vite
+# Frontend build-tool migration: CRA/CRACO to Vite
 
 Date: 2026-12-24
 Repository: `cdinvestllc/DayLaborCrew_New10162026v2`
-Target branch: `chatgpt/crew-management-development`
-Status: investigation only; no runtime/build configuration changed by this assessment.
+Implementation branch: `chatgpt/vite-migration`
+Base: PR #1 development head `7be52a0cc4ec112acc0691615a9dfc565b886af2`
 
-## Executive recommendation
+## Phase 0 source and deployment inventory — completed
 
-Migrate the frontend from Create React App 5 / CRACO 7 to Vite in a dedicated, reversible branch/PR. Keep React 19, React DOM, application components, routes, API clients, Tailwind, PostCSS, and the existing public service worker unchanged in the first migration. Do not combine the build-tool migration with UI redesign, dependency major upgrades, service-worker redesign, or payment changes.
+The tracked frontend source tree contains 85 JavaScript/JSX/TypeScript files. A source-level scan found no frontend Jest test files, `setupTests` files, `require.context` calls, or application-level `process.env.NODE_ENV` usage.
 
-The current CRA dependency tree reports 39 audit advisories (9 low, 11 moderate, 19 high) in the latest completed CI audit (2026-12-24). Production-only npm audit passed in the preceding validated run, and the production build compiled successfully. The migration is primarily intended to remove the legacy CRA/Jest/Webpack/Workbox development-tool dependency tree, not to claim that all application runtime dependencies are vulnerability-free.
+The browser-facing CRA variables found in source are:
+- `REACT_APP_BACKEND_URL` (API origin and WebSocket origin; used across contexts, pages, and components)
+- `REACT_APP_PAYPAL_CLIENT_ID` (PayPal browser SDK)
+- `REACT_APP_VAPID_PUBLIC_KEY` (public browser push-subscription key)
 
-## Repository facts verified
+The CRACO configuration itself reads `process.env.NODE_ENV` and `ENABLE_HEALTH_CHECK`. Vite now exposes only its default `VITE_*` prefix. During transition, the config reads the three exact legacy `REACT_APP_*` names server-side and explicitly defines only those three public values for the existing source references. Arbitrary `REACT_APP_*` values are not exposed to browser code. Never use browser-prefixed variables for server credentials.
 
-- `frontend/package.json` uses `craco start`, `craco build`, and `craco test`; `react-scripts@5.0.1` and `@craco/craco@^7.1.0` are dev dependencies.
-- React and React DOM are already on the React 19 line. The app entry is `frontend/src/index.js` and uses `ReactDOM.createRoot`.
-- `frontend/craco.config.js` supplies the `@` alias to `src`, configures React Hooks ESLint rules, changes Webpack watch exclusions, optionally adds a custom Webpack health-check plugin/endpoints, and wraps the development config with Emergent's `@emergentbase/visual-edits/craco` integration.
-- `frontend/jsconfig.json` maps `@/*` to `src/*`; preserve this editor mapping and add the matching Vite resolve alias.
-- Tailwind scans `src/**/*.{js,jsx,ts,tsx}` and `public/index.html`; PostCSS uses Tailwind and Autoprefixer. Both can remain with Vite.
-- `frontend/public/index.html` is currently a CRA template. It contains the root mount, PWA manifest/icon metadata, external Emergent script, PostHog bootstrap, and an inline registration of `/sw.js`. Vite requires this HTML to become the application entry and its CRA-only placeholders/comments must be reviewed.
-- `frontend/public/sw.js` is a hand-maintained service worker handling offline caching and push notifications. It is a public static asset, not CRA's generated Workbox service worker. Preserve its URL and registration path exactly in the first migration; do not replace it with a Vite PWA plugin as part of this change.
-- `frontend/public/manifest.json` uses root-relative URLs and can remain in place for the first migration.
-- `frontend/README.md` is the default CRA guide and should be replaced with the actual Vite commands after successful cutover.
-- Current CI installs via committed `frontend/package-lock.json` with `npm ci --legacy-peer-deps`, runs production and full dependency audits, and calls `npm run build`. CI must be updated in the same migration PR to stop installing CRA/CRACO and to validate the Vite production output.
+The old HTML entry `frontend/public/index.html` contained two `%PUBLIC_URL%` placeholders, the root mount, PWA manifest/icon references, the Emergent script, PostHog initialization, and service-worker registration. It has been moved to Vite's root entry `frontend/index.html`; public paths are root-relative and the React module entry is explicit.
 
-## Required compatibility work
+The custom `frontend/public/sw.js` is not CRA-generated. It handles offline caching and push events. It remains under `public/` and keeps the exact `/sw.js` registration path. `public/manifest.json` remains in place.
 
-1. **HTML entry and static assets**
-   - Move/convert the HTML entry to `frontend/index.html` (Vite root) while retaining the current title, metadata, manifest/icon references, external scripts, PostHog initialization, and `#root` mount.
-   - Replace CRA-only `%PUBLIC_URL%` placeholders with Vite-compatible root paths or `%BASE_URL%` where appropriate.
-   - Confirm the explicit `/sw.js` URL remains at the same origin/path after deployment. Keep `sw.js` and manifest under `public/`.
-2. **Environment variables**
-   - Search the entire frontend for `process.env.REACT_APP_*`, `process.env.NODE_ENV`, and CRA-only globals before migration.
-   - Map public build-time variables to `import.meta.env.VITE_*`; update deployment/preview variable names only after documenting every existing consumer. Never expose server secrets through Vite-prefixed variables.
-   - Vite's `import.meta.env.DEV/PROD/MODE` replaces CRA mode checks. Do not perform a blind global replacement without a source inventory.
-3. **Aliases and CSS**
-   - Configure Vite `resolve.alias` for `@` to `frontend/src`; keep jsconfig path mapping.
-   - Retain Tailwind 3, existing Tailwind config, PostCSS, CSS entry imports, Leaflet CSS, and MapLibre CSS. Verify the built CSS includes all dynamic/class-based styles used by the UI.
-4. **Emergent integrations and health check**
-   - The CRACO visual-edits wrapper is a real development-only integration. Confirm whether the current Emergent preview requires it before removing the package; if required, identify a Vite-compatible integration or retain a separate preview-only bridge. Do not silently disable visual editing.
-   - The optional health-check implementation is Webpack/CRACO-specific. Determine whether `ENABLE_HEALTH_CHECK` is used by the hosting/preview environment. If required, port its behavior to Vite middleware or an independent health endpoint; otherwise document why it is not needed. Do not carry Webpack-specific code into Vite.
-5. **Tests and lint**
-   - CRA's `craco test` implies Jest/react-scripts test infrastructure. Inventory any frontend tests, setup files, Jest mocks, and testing-library usage before choosing Vitest. If tests exist, port their config/setup and run them; do not silently drop the test command.
-   - Keep ESLint independent of the bundler. Preserve the existing ESLint configuration and React Hooks rules; verify lint can run without react-scripts/CRACO.
-6. **Dependency and lockfile hygiene**
-   - Remove `react-scripts`, `@craco/craco`, `cra-template`, and CRA-only compatibility packages only after all references are removed and the Vite build passes.
-   - Add pinned/compatible Vite and React plugin versions, and Vitest only if tests need it. Regenerate and commit the npm lockfile using the repository's established npm workflow.
-   - Avoid `npm audit fix --force`. Re-run `npm audit`, `npm audit --omit=dev`, and inspect any remaining advisories. A Vite migration is not a blanket waiver for runtime vulnerabilities.
-7. **Deployment output**
-   - CRA emits `build/`; Vite emits `dist/` by default. Update every deployment, preview, Docker, hosting, and artifact reference to the chosen output directory in the same PR, or configure Vite to emit `build/` temporarily to minimize hosting changes. Prefer the temporary `build/` output for the first low-risk cutover if hosting configuration cannot be verified.
-   - Confirm SPA fallback routing still serves the HTML entry for React Router paths.
+The existing alias is `@/* -> src/*`. Tailwind 3 and PostCSS are retained; Tailwind's content scan now points at the Vite root HTML and source tree.
 
-## Proposed phased execution and acceptance gates
+No repository deployment manifest was found for Docker, Vercel, Netlify, Render, Railway, Fly, or another static host. `.emergent/emergent.yml` identifies the existing Emergent job but does not declare its build output directory. The FastAPI server mounts uploads and API routes, not the frontend build. The Vite output is therefore configured as `frontend/build/` to preserve CRA's previous artifact convention. Actual Emergent hosting behavior remains to be validated in the existing preview.
 
-### Phase 0 — inventory (before code changes)
-- Search tracked frontend source/config/deployment files for CRA globals, public URL placeholders, Jest config/setup/tests, Webpack/CRACO imports, health-check environment variables, and assumptions about the `build/` directory.
-- Inspect deployment and Emergent preview configuration to identify output-directory and dev-server expectations.
-- Record baseline routes, API proxy behavior, source maps, bundle size, and service-worker behavior.
+## Implemented on the isolated branch
 
-### Phase 1 — isolated Vite build PR
-- Add Vite configuration with React plugin, `@` alias, existing PostCSS/Tailwind, and a deliberate output directory.
-- Convert HTML entry and environment-variable access.
-- Preserve public assets and service-worker URL.
-- Port required preview visual-edit/health-check integrations or document a verified alternative.
-- Remove CRA/CRACO only when no remaining references exist.
-- Update CI and README; regenerate lockfile.
+- Added Vite 8 and the React plugin.
+- Added `vite.config.mjs` with React support, the `@` source alias, Vite's default `VITE_*` exposure, explicit compatibility definitions for the three known public legacy settings, host/port settings, and production output to `build/`.
+- Moved the HTML entry from `public/index.html` to `frontend/index.html`; preserved the existing app metadata, Emergent script, PostHog bootstrap, manifest/icon links, and `/sw.js` registration.
+- Renamed JSX-bearing `src/App.js` and `src/index.js` to `.jsx` extensions so Vite/Rolldown parses the legacy JSX syntax correctly.
+- Replaced CRA `process.env.REACT_APP_*` references in the inventoried source files with `import.meta.env.REACT_APP_*`, while preserving the configured variable names.
+- Updated Tailwind's HTML scan path.
+- Added Vite `start`, `build`, and `preview` scripts. Rollback is by returning to the PR #1 development branch; CRA commands are not exposed from this Vite branch.
+- Updated the frontend README and CI Node version/branch triggers.
+- Kept the production output directory at `build/`.
 
-### Phase 2 — validation
-- `npm ci` from the committed lockfile.
-- Production build succeeds; inspect output for expected assets, manifest, and `sw.js`.
-- Start dev server and confirm proxy/API routing, refresh/deep links, asset paths, and environment configuration.
-- Run all frontend unit/component tests (or add a smoke suite if none currently exist).
-- Verify login, role-specific dashboards, job creation/acceptance, maps, media uploads, Stripe/PayPal checkout initiation, notification UI, and bilingual English/Spanish rendering using isolated test accounts/sandbox providers.
-- Verify PWA install/update/offline behavior and push subscription registration; do not claim push delivery until an actual notification is received with the rotated VAPID pair.
-- Run production-only and full npm audits; record remaining issues with package paths and exploitability.
-- Compare production bundle size and browser console/network errors against baseline.
+## Compatibility and security notes
 
-### Phase 3 — controlled rollout
-- Keep the migration on a separate branch/PR until all acceptance gates pass.
-- Do not merge, deploy, change production traffic, or alter user/payment data as part of this investigation.
-- Retain the CRA build path as a rollback reference until the Vite preview is validated end-to-end.
+The CRACO development wrapper currently calls `@emergentbase/visual-edits/craco`. No Vite-compatible Emergent adapter could be verified from repository metadata or public package documentation. The CRACO/CRA packages and configuration are retained temporarily as migration reference, but the Vite branch does not expose CRA commands. Rollback is by returning to the PR #1 development branch. Do not remove the old packages until the existing Emergent preview has been tested or the vendor confirms a supported Vite integration.
 
-## Known blockers / information not verified in this investigation
+The old `ENABLE_HEALTH_CHECK` implementation used Webpack-specific compilation hooks. The Vite config includes a development-only middleware replacement for the existing health paths when `ENABLE_HEALTH_CHECK=true`. Its status reflects Vite dev-server liveness/readiness, not a production API or application health guarantee.
 
-- Authenticated Emergent preview access and hosting configuration were unavailable; output directory, dev-server integration, and preview visual-edit dependency cannot yet be confirmed.
-- Full source-level searches for CRA globals and test files remain a required Phase 0 task; GitHub code-search results did not provide usable matches in this repository context.
-- No Vite code, dependency changes, or runtime changes have been applied by this investigation.
-- Actual Stripe/PayPal browser journeys, PWA push delivery with the rotated keys, and authenticated role testing remain separate release gates.
+The package lock is regenerated by the existing CI lockfile step. Full frontend dependency audit may still report CRA/CRACO advisories because the fallback toolchain remains installed. This is intentional until the visual-edit integration is resolved; do not use `npm audit fix --force`.
 
-## Recommendation
+## Validation gates
 
-Proceed with Phase 0 inventory and a dedicated Vite migration PR only after the hosting output-directory and Emergent preview integration questions are answered. A conservative initial configuration that emits to `build/` reduces deployment risk. Keep the existing `public/sw.js` and all business logic untouched. This is a controlled migration, not a visual redesign or feature rewrite.
+- CI must install from the generated/committed lockfile and complete the Vite production build.
+- Confirm built `build/index.html`, JS/CSS assets, manifest, icons, and `build/sw.js` exist.
+- Verify React Router deep-link refresh, backend API calls, WebSocket connection, maps, media uploads, PayPal SDK, Stripe checkout initiation, push subscription registration, and English/Spanish rendering.
+- Open the existing Emergent preview and verify the preview URL, visual editing workflow, and dev server behavior. Emergent account credits were exhausted during this investigation, so authenticated preview validation has not been performed.
+- Test the optional health endpoints with `ENABLE_HEALTH_CHECK=true`.
+- Re-run production-only and full dependency audits; separately record remaining CRA/CRACO development advisories.
+- Verify an actual push notification with the rotated VAPID pair; a build or subscription registration is not proof of delivery.
+- Keep PR #1 and `main` unchanged. Do not merge, deploy, or change production traffic as part of this migration.
+
+## Validation workflow
+
+The isolated branch uses `.github/workflows/vite-migration-validation.yml` to regenerate the npm lockfile, install exact dependencies, audit production dependencies, run the Vite build, and verify the built HTML, manifest, icons, and service worker. The broader MVP workflow also runs on this branch.
+
+## Status
+
+Phase 0 inventory is complete. Vite implementation is committed only to the isolated migration branch. The migration is not considered validated or production-ready until CI and the authenticated Emergent/browser acceptance gates pass.

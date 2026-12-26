@@ -3,7 +3,7 @@ import { X, Zap, CreditCard, DollarSign, CheckCircle, ExternalLink } from "lucid
 import axios from "axios";
 import { toast } from "sonner";
 
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+const API = `${import.meta.env.REACT_APP_BACKEND_URL}/api`;
 const BOOST_PRICE = 9.99;
 const BOOST_DAYS = 7;
 

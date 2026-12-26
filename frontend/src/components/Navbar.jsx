@@ -10,7 +10,7 @@ import { resolveImageUrl } from "../lib/media";
 
 export default function Navbar({ minimal = false }) {
   const { user, logout } = useAuth();
-  const { theme, toggleTheme } = useTheme();
+  const { theme, toggleTheme, uiStyle } = useTheme();
   const { lang, toggleLang, t } = useLanguage();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -31,14 +31,12 @@ export default function Navbar({ minimal = false }) {
         <div className="flex items-center justify-between h-16">
           {/* Logo */}
           <Link to="/" className="flex items-center gap-2">
-            <div className="w-9 h-9 bg-[#0000FF] rounded-lg flex items-center justify-center">
-              <Briefcase className="w-5 h-5 text-white" />
-            </div>
+            {uiStyle === "modern" ? <img src="/daylaborcrew-mark.svg" alt="DayLaborCrew" className="w-10 h-10 rounded-xl object-cover" /> : <div className="w-9 h-9 bg-[#0000FF] rounded-lg flex items-center justify-center"><Briefcase className="w-5 h-5 text-white" /></div>}
             <div className="hidden sm:block">
               <div className="text-white font-extrabold text-lg leading-none" style={{ fontFamily: "Manrope, sans-serif" }}>
-                TheDayLaborers
+                {uiStyle === "modern" ? "DayLaborCrew" : "TheDayLaborers"}
               </div>
-              <div className="text-[#7EC8E3] text-xs">A Blue Collar ME Company</div>
+              <div className="text-[#7EC8E3] text-xs">{uiStyle === "modern" ? "Work. Connect. Grow." : "A Blue Collar ME Company"}</div>
             </div>
           </Link>
 

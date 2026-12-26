@@ -1,13 +1,14 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import axios from "axios";
 import { MapPin, List, Map as MapIcon, Search, Shield, Star, CheckCircle, X } from "lucide-react";
 import Navbar from "../components/Navbar";
 import { US_STATES } from "../lib/usStates";
-import { toLngLat } from "../lib/media";
 import SafeImage from "../components/SafeImage";
 import { resolveImageUrl } from "../lib/media";
 
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
+const API = `${import.meta.env.REACT_APP_BACKEND_URL}/api`;
+
+const MapView = React.lazy(() => import("../components/maps/VerifiedContractorsMap"));
 
 const TRADES = [
   "All Trades", "General Labor", "Carpentry", "Electrical", "Plumbing", "HVAC",
@@ -139,73 +140,6 @@ function ContractorSidebar({ contractor, onClose }) {
   );
 }
 
-function MapView({ contractors, onSelect, selected }) {
-  const mapRef = useRef(null);
-  const mapInstance = useRef(null);
-  const markersRef = useRef([]);
-  const libRef = useRef(null);
-  const [ready, setReady] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const maplibregl = (await import("maplibre-gl")).default;
-      await import("maplibre-gl/dist/maplibre-gl.css");
-      if (cancelled || !mapRef.current || mapInstance.current) return;
-      libRef.current = maplibregl;
-      const map = new maplibregl.Map({
-        container: mapRef.current,
-        style: {
-          version: 8,
-          sources: { osm: { type: "raster", tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"], tileSize: 256,
-            attribution: "© <a href='https://www.openstreetmap.org/copyright' target='_blank'>OpenStreetMap</a> contributors" } },
-          layers: [{ id: "osm", type: "raster", source: "osm" }],
-        },
-        center: [-98.5795, 39.8283],
-        zoom: 3.5,
-        maxBounds: [[-180, -85], [180, 85]],
-      });
-      map.addControl(new maplibregl.NavigationControl(), "top-right");
-      map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true } }), "top-right");
-      map.on("load", () => { map.resize(); setReady(true); });
-      mapInstance.current = map;
-    })().catch(err => console.error("Map failed to initialise", err));
-    return () => {
-      cancelled = true;
-      markersRef.current.forEach(m => m.remove());
-      markersRef.current = [];
-      if (mapInstance.current) { mapInstance.current.remove(); mapInstance.current = null; }
-    };
-  }, []);
-
-  useEffect(() => {
-    const map = mapInstance.current;
-    const maplibregl = libRef.current;
-    if (!ready || !map || !maplibregl) return;
-    markersRef.current.forEach(m => m.remove());
-    markersRef.current = [];
-    const bounds = new maplibregl.LngLatBounds();
-    contractors.forEach(c => {
-      const lngLat = toLngLat(c.location);
-      if (!lngLat) return;
-      const isSel = selected?.id === c.id;
-      const label = document.createElement("button");
-      label.type = "button";
-      label.style.cssText = `background:${isSel ? "#0000FF" : "#050A30"};color:#fff;padding:4px 10px;border-radius:12px;font-size:11px;font-weight:700;white-space:nowrap;border:2px solid ${isSel ? "#7EC8E3" : "#0000FF"};box-shadow:0 2px 6px rgba(0,0,0,0.3);cursor:pointer`;
-      label.textContent = c.company_name || c.name;
-      label.setAttribute("data-testid", `verified-marker-${c.id}`);
-      label.addEventListener("click", () => onSelect(c));
-      markersRef.current.push(new maplibregl.Marker({ element: label }).setLngLat(lngLat).addTo(map));
-      bounds.extend(lngLat);
-    });
-    if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 60, maxZoom: 11, duration: 600 });
-  }, [ready, contractors, selected, onSelect]);
-
-  return (
-    <div ref={mapRef} className="w-full h-full min-h-[400px] rounded-xl overflow-hidden" data-testid="verified-map-view" />
-  );
-}
-
 export default function VerifiedContractorsPage() {
   const [contractors, setContractors] = useState([]);
   const [pageSettings, setPageSettings] = useState({ verified_page_header: "FIND VERIFIED CONTRACTORS", verified_page_tagline: "For property owners, apartments and home owners." });
@@ -316,7 +250,7 @@ export default function VerifiedContractorsPage() {
           </div>
         ) : (
           <div className="h-[500px] rounded-xl overflow-hidden">
-            <MapView contractors={contractors} onSelect={onSelect} selected={selected} />
+            <React.Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-slate-500">Loading map...</div>}><MapView contractors={contractors} onSelect={onSelect} selected={selected} /></React.Suspense>
           </div>
         )}
       </div>

@@ -74,19 +74,118 @@ const ES = {
   "Password": "Contraseña",
   "An active subscription is required. Please choose a plan.": "Se requiere una suscripción activa. Elige un plan.",
   "This job is no longer accepting crew": "Este trabajo ya no acepta personal",
+  "Live Jobs Available Now": "Trabajos disponibles ahora",
+  "Find Work Today.": "Encuentra trabajo hoy.",
+  "Find Workers Now.": "Encuentra trabajadores ahora.",
+  "Sign Up Free": "Regístrate gratis",
+  "Crew Member Sign Up": "Registro de trabajador",
+  "Contractor Sign Up": "Registro de contratista",
+  "Find Verified Contractors": "Buscar contratistas verificados",
+  "Our App": "Nuestra aplicación",
+  "How It Works": "Cómo funciona",
+  "For Workers": "Para trabajadores",
+  "For Contractors": "Para contratistas",
+  "Rate Workers": "Calificar trabajadores",
+  "Submit Ratings": "Enviar calificaciones",
+  "Confirming your payment...": "Confirmando tu pago...",
+  "Please wait while we verify your Verified Contractor payment.": "Espera mientras verificamos tu pago de contratista verificado.",
+  "You are a Verified Contractor!": "¡Eres un contratista verificado!",
+  "Your profile appears on the Verified Contractors page with a verified badge.": "Tu perfil aparece en la página de contratistas verificados con una insignia.",
+  "View Page": "Ver página",
+  "Get Verified — Stand Out from the Crowd": "Verifícate — Destaca entre los demás",
+  "Post Job": "Publicar trabajo",
+  "Search Crew": "Buscar trabajadores",
+  "All Trades": "Todos los oficios",
+  "No crew found": "No se encontraron trabajadores",
+  "Offer": "Ofrecer",
+  "Open": "Abierto",
+  "Active": "Activo",
+  "Done": "Terminado",
+  "No jobs yet": "Aún no hay trabajos",
+  "Post your first job": "Publica tu primer trabajo",
+  "Boost": "Destacar",
+  "Featured": "Destacado",
+  "Pause": "Pausar",
+  "Cancel": "Cancelar",
+  "Resume": "Reanudar",
+  "Post a Job": "Publicar un trabajo",
+  "Workers will be notified in real-time": "Los trabajadores recibirán notificaciones en tiempo real",
+  "Regular Job": "Trabajo regular",
+  "Emergency": "Emergencia",
+  "Job Title *": "Título del trabajo *",
+  "Description *": "Descripción *",
+  "Trade *": "Oficio *",
+  "Select trade": "Seleccionar oficio",
+  "Crew Needed *": "Personal necesario *",
+  "Start Date/Time *": "Fecha y hora de inicio *",
+  "End Date/Time": "Fecha y hora de finalización",
+  "Pay Rate ($/hr) *": "Pago por hora ($) *",
+  "Job Location *": "Ubicación del trabajo *",
+  "What kind of help do you need?": "¿Qué tipo de ayuda necesitas?",
+  "Choose the option that best describes the help. You can add details below.": "Elige la opción que mejor describa la ayuda. Puedes agregar detalles abajo.",
+  "One-time task": "Tarea única",
+  "Short shift": "Turno corto",
+  "Temporary crew assistance": "Ayuda temporal para un equipo",
+  "One specific task, like a garage cleanout, moving furniture, or yard cleanup.": "Una tarea específica, como limpiar un garaje, mover muebles o limpiar el jardín.",
+  "A few hours or a day of help, such as event setup, loading, or cleanup.": "Ayuda por unas horas o un día, como preparar un evento, cargar objetos o limpiar.",
+  "Extra hands for a work crew, such as carrying materials or holding a ladder.": "Manos adicionales para un equipo de trabajo, como cargar materiales o sostener una escalera.",
+  "Post Job Now": "Publicar trabajo ahora",
+  "Overview": "Resumen",
+  "Users": "Usuarios",
+  "Jobs": "Trabajos",
+  "Payments": "Pagos",
+  "Trades": "Oficios",
+  "CMS": "Contenido",
+  "Ads": "Anuncios",
+  "Map Monitor": "Monitor del mapa",
+  "Bulk Email": "Correo masivo",
+  "Messages": "Mensajes",
+  "Coupons": "Cupones",
+  "Activity Log": "Registro de actividad",
+  "Settings": "Configuración",
+  "Interface appearance": "Apariencia de la interfaz",
+  "Switch the visual design for this browser. This does not change account data or application behavior.": "Cambia el diseño visual de este navegador. No modifica los datos de la cuenta ni el funcionamiento de la aplicación.",
+  "Classic UI": "Interfaz clásica",
+  "New UI": "Nueva interfaz",
+  "DayLaborCrew brand design": "Diseño de marca DayLaborCrew",
+  "Current selection:": "Selección actual:",
+  "Original interface": "Interfaz original",
+  "Saved locally and reversible at any time.": "Guardado localmente y reversible en cualquier momento."
+
 };
 
 const LanguageContext = createContext(null);
+const SUPPORTED_LANGUAGES = new Set(["en", "es"]);
+
+function readLanguage() {
+  try {
+    const saved = window.localStorage.getItem("tdl_lang");
+    return SUPPORTED_LANGUAGES.has(saved) ? saved : "en";
+  } catch {
+    return "en";
+  }
+}
+
+function writeLanguage(value) {
+  try { window.localStorage.setItem("tdl_lang", value); } catch {
+    // Language selection remains usable when browser storage is unavailable.
+  }
+}
 
 export function LanguageProvider({ children }) {
-  const [lang, setLang] = useState(() => localStorage.getItem("tdl_lang") || "en");
+  const [lang, setLang] = useState(readLanguage);
   useEffect(() => {
-    localStorage.setItem("tdl_lang", lang);
-    document.documentElement.lang = lang;
+    const safeLang = SUPPORTED_LANGUAGES.has(lang) ? lang : "en";
+    writeLanguage(safeLang);
+    document.documentElement.lang = safeLang;
+    if (safeLang !== lang) setLang(safeLang);
   }, [lang]);
   const t = useCallback((text) => (lang === "es" && text ? ES[text] ?? text : text), [lang]);
+  const changeLanguage = useCallback((next) => {
+    if (SUPPORTED_LANGUAGES.has(next)) setLang(next);
+  }, []);
   return (
-    <LanguageContext.Provider value={{ lang, setLang, t, toggleLang: () => setLang(l => (l === "es" ? "en" : "es")) }}>
+    <LanguageContext.Provider value={{ lang, setLang: changeLanguage, t, toggleLang: () => changeLanguage(lang === "es" ? "en" : "es") }}>
       {children}
     </LanguageContext.Provider>
   );
