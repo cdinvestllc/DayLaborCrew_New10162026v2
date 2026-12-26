@@ -14,6 +14,8 @@ Reviewed head: updated on this branch after wallet recovery, posting, applicatio
 
 Percentages are directional estimates. They are not substitutes for passing CI, security scans, user-journey testing, or production approvals.
 
+Latest code changes include transaction-backed wallet ledger operations, durable job-post retries, paid worker applications, paired job messaging, staff refunds with atomic access revocation, and applicant notifications. GitHub Actions must complete on the final code head before these changes are considered validated.
+
 ## Wallet and payment-lock scope
 
 | Capability | Status |
