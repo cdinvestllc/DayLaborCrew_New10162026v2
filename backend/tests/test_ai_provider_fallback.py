@@ -1,0 +1,154 @@
+"""Tests for optional Groq/Emergent AI providers and rules-based fallback."""
+
+import asyncio
+import os
+import subprocess
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(BACKEND_DIR))
+
+from utils import ai_utils  # noqa: E402
+from utils.ai_provider import (  # noqa: E402
+    AIProviderUnavailable,
+    complete_chat,
+    resolve_ai_provider,
+)
+
+
+def test_auto_provider_prefers_groq_then_uses_emergent():
+    assert resolve_ai_provider({
+        "AI_PROVIDER": "auto",
+        "GROQ_API_KEY": "groq-test-key",
+        "EMERGENT_LLM_KEY": "emergent-test-key",
+    }) == "groq"
+    assert resolve_ai_provider({
+        "AI_PROVIDER": "auto",
+        "GROQ_API_KEY": "",
+        "EMERGENT_LLM_KEY": "emergent-test-key",
+    }) == "emergent"
+    assert resolve_ai_provider({
+        "AI_PROVIDER": "auto",
+        "GROQ_API_KEY": "",
+        "EMERGENT_LLM_KEY": "",
+    }) is None
+
+
+def test_explicit_provider_selection_fails_closed():
+    assert resolve_ai_provider({"AI_PROVIDER": "none", "GROQ_API_KEY": "key"}) is None
+    assert resolve_ai_provider({"AI_PROVIDER": "groq", "GROQ_API_KEY": "key"}) == "groq"
+    with pytest.raises(AIProviderUnavailable):
+        resolve_ai_provider({"AI_PROVIDER": "groq", "GROQ_API_KEY": ""})
+    with pytest.raises(AIProviderUnavailable):
+        resolve_ai_provider({"AI_PROVIDER": "unrecognized", "GROQ_API_KEY": "key"})
+
+
+def test_groq_uses_existing_async_openai_client_and_official_endpoint(monkeypatch):
+    import openai
+
+    monkeypatch.setenv("AI_PROVIDER", "groq")
+    monkeypatch.setenv("GROQ_API_KEY", "test-groq-key")
+    monkeypatch.setenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+    captured = {}
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            captured["client"] = kwargs
+            self.chat = self
+            self.completions = self
+
+        async def create(self, **kwargs):
+            captured["request"] = kwargs
+            return SimpleNamespace(
+                choices=[SimpleNamespace(message=SimpleNamespace(content="  Groq response  "))]
+            )
+
+        async def close(self):
+            captured["closed"] = True
+
+    monkeypatch.setattr(openai, "AsyncOpenAI", FakeClient)
+    answer = asyncio.run(complete_chat("system prompt", "user prompt", timeout=9))
+
+    assert answer == "Groq response"
+    assert captured["client"]["api_key"] == "test-groq-key"
+    assert str(captured["client"]["base_url"]).rstrip("/") == "https://api.groq.com/openai/v1"
+    assert captured["client"]["timeout"] == 9
+    assert captured["request"]["model"] == "llama-3.3-70b-versatile"
+    assert captured["request"]["messages"] == [
+        {"role": "system", "content": "system prompt"},
+        {"role": "user", "content": "user prompt"},
+    ]
+    assert captured["closed"] is True
+
+
+def test_no_provider_keeps_job_matching_rules_available(monkeypatch):
+    monkeypatch.setenv("AI_PROVIDER", "none")
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("EMERGENT_LLM_KEY", raising=False)
+    monkeypatch.setattr(
+        ai_utils,
+        "score_match",
+        lambda job, crew: (0.75 if job.get("id") == "job-b" else 0.4, "deterministic fit", None),
+    )
+
+    crew = {"id": "crew-1", "availability": True, "is_active": True}
+    matches = asyncio.run(ai_utils.ai_match_crew_for_job(
+        {"id": "job-1", "crew_needed": 1}, [crew]
+    ))
+    assert len(matches) == 1
+    assert matches[0]["crew_id"] == "crew-1"
+    assert matches[0]["source"] == "rules"
+    assert matches[0]["score"] == 0.4
+
+    jobs = [
+        {"id": "job-a", "title": "A"},
+        {"id": "job-b", "title": "B"},
+    ]
+    ranked = asyncio.run(ai_utils.generate_smart_job_matches(jobs, crew))
+    assert [job["id"] for job in ranked] == ["job-b", "job-a"]
+    assert all("match_score" in job for job in ranked)
+
+
+def test_backend_imports_without_ai_keys_or_private_sdk():
+    """Backend module import must not require provider credentials or Emergent SDK."""
+    script = r"""
+import importlib.abc
+import sys
+
+class BlockEmergentSdk(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname == "emergentintegrations" or fullname.startswith("emergentintegrations."):
+            raise ModuleNotFoundError("Emergent SDK intentionally unavailable")
+        return None
+
+sys.meta_path.insert(0, BlockEmergentSdk())
+import server
+from routes import job_routes
+assert server.app is not None
+assert job_routes.router is not None
+"""
+    env = os.environ.copy()
+    for key in ("EMERGENT_LLM_KEY", "GROQ_API_KEY"):
+        env.pop(key, None)
+    env["AI_PROVIDER"] = "none"
+    env["MONGO_URL"] = "mongodb://127.0.0.1:27017"
+    env["DB_NAME"] = "daylaborcrew_import_test_only"
+    env["JWT_SECRET_KEY"] = "unit-test-only-secret-not-for-any-environment-123456"
+    env["JWT_EXPIRE_HOURS"] = "1"
+    env["CORS_ORIGINS"] = "http://localhost:3000"
+    env["TRUSTED_PROXY_HOPS"] = "0"
+
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=str(BACKEND_DIR),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
