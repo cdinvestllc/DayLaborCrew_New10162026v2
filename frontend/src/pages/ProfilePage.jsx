@@ -511,6 +511,15 @@ export default function ProfilePage() {
                       <p className="text-sm text-[#050A30] dark:text-slate-300">{user.bio}</p>
                     </div>
                   )}
+                  {user?.role === "contractor" && (user.website || user.years_in_business != null || user.employee_count != null || user.pricing_info || user.service_qa) && (
+                    <div className="pt-2 space-y-2 text-sm text-slate-600 dark:text-slate-300">
+                      {user.website && <p><strong>Website:</strong> {user.website}</p>}
+                      {user.years_in_business != null && <p><strong>Years in business:</strong> {user.years_in_business}</p>}
+                      {user.employee_count != null && <p><strong>Team size:</strong> {user.employee_count}</p>}
+                      {user.pricing_info && <p><strong>Pricing:</strong> {user.pricing_info}</p>}
+                      {user.service_qa && <p className="whitespace-pre-wrap"><strong>Customer Q&amp;A:</strong>{"\n"}{user.service_qa}</p>}
+                    </div>
+                  )}
                   {user?.skills?.length > 0 && (
                     <div className="pt-2">
                       <p className="text-sm text-slate-500 mb-2">Skills</p>
