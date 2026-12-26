@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
+import { useLanguage } from "../contexts/LanguageContext";
 import Navbar from "../components/Navbar";
 import axios from "axios";
 import { Star, MapPin, Briefcase, Copy, Check, ArrowLeft, Send, Shield, Lock, Truck, ShieldCheck } from "lucide-react";
@@ -16,6 +17,7 @@ const API = `${import.meta.env.REACT_APP_BACKEND_URL}/api`;
 export default function PublicProfilePage() {
   const { userId } = useParams();
   const { user } = useAuth();
+  const { t } = useLanguage();
   const navigate = useNavigate();
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -147,9 +149,9 @@ export default function PublicProfilePage() {
                         aria-label="DayLaborCrew Verified Badge. Not a background check."
                         className="inline-flex items-center gap-1 mt-2 ml-1 px-2 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200"
                         data-testid="public-verified-badge">
-                        <ShieldCheck className="w-3.5 h-3.5" /> DayLaborCrew Verified
+                        <ShieldCheck className="w-3.5 h-3.5" /> {t("DayLaborCrew Verified")}
                       </span>
-                      <p className="text-[11px] text-slate-500 mt-1">Account and profile review only — not a background check.</p>
+                      <p className="text-[11px] text-slate-500 mt-1">{t("Account and profile review only — not a background check.")}</p>
                     </div>
                   )}
                 </div>
