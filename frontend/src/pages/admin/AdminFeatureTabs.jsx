@@ -633,6 +633,31 @@ function CMSTab() {
             </div>
           </div>
         </div>
+        <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-4 mb-4" data-testid="profile-boost-admin-settings">
+          <div className="flex items-center gap-2 mb-3">
+            <Zap className="w-4 h-4 text-amber-500" />
+            <h4 className="font-bold text-sm text-[#050A30] dark:text-white">Pro Profile Boost</h4>
+          </div>
+          <p className="text-xs text-slate-500 mb-3">Set the wallet price and active period. Boosted Pros rank ahead of other qualified, available Pros in matching searches; they still must meet service and distance filters.</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="block text-xs font-semibold text-slate-500">
+              Price (USD)
+              <input type="number" min="1" max="500" step="0.01"
+                value={((Number(editSettings.profile_boost_price_cents ?? 999)) / 100).toFixed(2)}
+                onChange={e => setEditSettings(current => ({ ...current, profile_boost_price_cents: Math.round(Number(e.target.value || 0) * 100) }))}
+                className="mt-1 w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2.5 text-sm text-[#050A30] dark:text-white dark:bg-slate-800"
+                data-testid="profile-boost-price-input" />
+            </label>
+            <label className="block text-xs font-semibold text-slate-500">
+              Duration (days)
+              <input type="number" min="1" max="30" step="1"
+                value={editSettings.profile_boost_duration_days ?? 7}
+                onChange={e => setEditSettings(current => ({ ...current, profile_boost_duration_days: Number(e.target.value || 0) }))}
+                className="mt-1 w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2.5 text-sm text-[#050A30] dark:text-white dark:bg-slate-800"
+                data-testid="profile-boost-duration-input" />
+            </label>
+          </div>
+        </div>
         <button onClick={saveSettings} className="bg-[#0000FF] text-white px-5 py-2.5 rounded-lg font-bold hover:bg-blue-700" data-testid="save-site-settings-btn">
           Save Site Settings
         </button>
