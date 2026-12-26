@@ -24,8 +24,6 @@ import { resolveImageUrl } from "../lib/media";
 
 const API = `${import.meta.env.REACT_APP_BACKEND_URL}/api`;
 
-const TRADES = ["General Labor", "Moving/Hauling", "Cleaning", "Carpentry", "Electrical", "Plumbing", "Painting", "Landscaping", "Masonry", "HVAC", "Roofing", "Drywall", "Demolition", "Concrete"];
-
 function RatingModal({ job, onClose, onSubmit }) {
   const [ratings, setRatings] = useState({});
   const [reviews, setReviews] = useState({});
@@ -65,7 +63,7 @@ export default function ContractorDashboard() {
   const [jobs, setJobs] = useState([]);
   const [crew, setCrew] = useState([]);
   const [serviceCatalog, setServiceCatalog] = useState([]);
-  const [crewSearch, setCrewSearch] = useState({ name: "", trade: "" });
+  const [crewSearch, setCrewSearch] = useState({ name: "", service_id: "" });
   const [showJobForm, setShowJobForm] = useState(false);
   const [ratingJob, setRatingJob] = useState(null);
   const [offerCrew, setOfferCrew] = useState(null);
@@ -95,7 +93,7 @@ export default function ContractorDashboard() {
     try {
       const params = new URLSearchParams();
       if (crewSearch.name) params.append("name", crewSearch.name);
-      if (crewSearch.trade) params.append("trade", crewSearch.trade);
+      if (crewSearch.service_id) params.append("service_id", crewSearch.service_id);
       const res = await axios.get(`${API}/users/crew?${params}`);
       setCrew(res.data);
     } catch (e) { console.error(e); }
@@ -353,11 +351,16 @@ export default function ContractorDashboard() {
                     className="w-full pl-9 pr-3 py-2 border border-slate-200 dark:border-slate-600 rounded-lg text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
                     data-testid="crew-search-name" />
                 </div>
-                <select value={crewSearch.trade} onChange={e => setCrewSearch(s => ({ ...s, trade: e.target.value }))}
+                <select value={crewSearch.service_id} onChange={e => setCrewSearch(s => ({ ...s, service_id: e.target.value }))}
                   className="w-full border border-slate-200 dark:border-slate-600 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
-                  data-testid="crew-search-trade">
-                  <option value="">{t("All Trades" )}</option>
-                  {TRADES.map(t => <option key={t} value={t.toLowerCase()}>{t}</option>)}
+                  data-testid="crew-search-service">
+                  <option value="">{t("All Services")}</option>
+                  {[...new Set(serviceCatalog.map(item => item.category || "General Services"))].map(category => (
+                    <optgroup key={category} label={category}>
+                      {serviceCatalog.filter(item => (item.category || "General Services") === category && item.is_active !== false)
+                        .map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                    </optgroup>
+                  ))}
                 </select>
               </div>
             </div>
