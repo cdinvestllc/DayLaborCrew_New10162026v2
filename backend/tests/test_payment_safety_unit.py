@@ -577,3 +577,14 @@ def test_verified_badge_payment_only_submits_application_for_review():
     assert update["verification_payment_session_id"] == "cs_test_verified_123"
     assert "is_verified_worker" not in update
     assert "is_verified_contractor" not in update
+
+def test_verified_badge_checkout_fails_closed_until_both_release_gates_are_enabled(monkeypatch):
+    monkeypatch.setattr(payments, "require_stripe_configured", lambda: None)
+    monkeypatch.setenv("VERIFIED_BADGE_SALES_ENABLED", "true")
+    monkeypatch.setenv("VERIFIED_BADGE_IDENTITY_REVIEW_ENABLED", "false")
+    class Request:
+        async def json(self):
+            return {"origin_url": "https://beta.example.com"}
+    with pytest.raises(HTTPException) as exc:
+        run(payments.create_verified_contractor_session(Request(), {"id": "worker-1", "role": "crew"}))
+    assert exc.value.status_code == 503
