@@ -32,6 +32,8 @@ async def update_profile(data: ProfileUpdate, current_user: dict = Depends(get_c
         data.service_ids is not None or data.primary_service_id is not None
         or data.trade is not None or data.skills is not None
     )
+    if current_user.get("service_selection_required") and not service_selection_requested:
+        raise HTTPException(status_code=400, detail="Choose at least one service from the Service Catalog to complete your profile")
     if service_selection_requested:
         await ensure_service_catalog()
         all_services = await db.service_catalog.find({}, {"_id": 0}).to_list(1000)
@@ -52,6 +54,8 @@ async def update_profile(data: ProfileUpdate, current_user: dict = Depends(get_c
             for service_id in requested_ids
         ):
             raise HTTPException(status_code=400, detail="One or more selected services are unavailable. Refresh the Service Catalog and try again.")
+        if current_user.get("service_selection_required") and not requested_ids:
+            raise HTTPException(status_code=400, detail="Choose at least one service from the Service Catalog to complete your profile")
         # Profile edits must allow saving contact, bio, location, and other fields
         # even when the worker has not selected a service yet. Registration has
         # its own required-service check.
@@ -61,6 +65,7 @@ async def update_profile(data: ProfileUpdate, current_user: dict = Depends(get_c
         update["primary_service_id"] = primary_id
         update["trade"] = all_by_id[primary_id]["name"] if primary_id else ""
         update["skills"] = [item["name"] for item in selected]
+        update["service_selection_required"] = False
     update.pop("trade", None) if not service_selection_requested else None
     update.pop("skills", None) if not service_selection_requested else None
     if data.username is not None:
