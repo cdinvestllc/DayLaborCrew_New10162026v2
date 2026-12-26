@@ -53,7 +53,7 @@ check("Modern UI is the fresh-browser default", /readPreference\("tdl_ui_style",
 check("UI preference accepts only modern/classic", /new Set\(\["modern", "classic"\]\)/.test(theme) && /allowedValues\.has\(value\)/.test(theme));
 check("UI preference storage handles unavailable localStorage", /function readPreference/.test(theme) && /catch/.test(theme));
 check("Navbar exposes English/Spanish toggle", /toggleLang/.test(navbar) && /lang === "es"/.test(navbar));
-check("Public landing page exposes English/Spanish copy and language toggle", /useLanguage/.test(landing) && /landing-language-toggle/.test(landing) && /t\("Find Work Today\."/ .test(landing));
+check("Public landing page exposes English/Spanish task-help copy and language toggle", /useLanguage/.test(landing) && /landing-language-toggle/.test(landing) && /t\("Need a Helping Hand\?"\)/.test(landing) && /t\("Ready to Earn\?"\)/.test(landing));
 check("Contractor dashboard uses shared English/Spanish translations", /useLanguage/.test(contractor) && /t\("Post Job"/.test(contractor));
 check("Language provider restricts supported languages", /SUPPORTED_LANGUAGES = new Set\(\["en", "es"\]\)/.test(language));
 check("Spanish dictionary and safe persistence exist", /const ES = \{/.test(language) && /writeLanguage/.test(language));
