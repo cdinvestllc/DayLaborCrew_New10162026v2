@@ -172,3 +172,22 @@ def test_same_app_public_profiles_are_hidden_from_other_members(monkeypatch):
         assert exc.status_code == 404
     else:
         raise AssertionError("A Pro account must not browse another Pro account through client profile views")
+
+def test_hidden_location_is_not_exposed_in_marketplace_profile(monkeypatch):
+    from utils import profile_view
+
+    async def no_contact_access(viewer, target):
+        return False
+
+    monkeypatch.setattr(profile_view, "has_contact_access", no_contact_access)
+    target = {
+        "id": "client-1", "name": "Client One", "role": "contractor",
+        "privacy": {"hide_location": True},
+        "location": {"city": "Atlanta", "state": "GA", "lat": 33.7, "lng": -84.4},
+    }
+    result = asyncio.run(profile_view.build_user_view(
+        target, {"id": "worker-1", "role": "crew"}, include_coords=True,
+    ))
+    assert result["location"] == {"city": "", "state": ""}
+    assert "lat" not in result["location"]
+    assert "lng" not in result["location"]
