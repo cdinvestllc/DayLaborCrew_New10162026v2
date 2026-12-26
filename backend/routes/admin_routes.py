@@ -6,10 +6,11 @@ from auth import get_current_user, bump_token_version, log_security_event
 from utils.storage import save_image
 from models import (
     AdminUserUpdate, TermsUpdate, SettingsUpdate, CMSUpdate,
-    TradeCreate, TradeUpdate, BulkEmailRequest, ActivityLogEntry,
+    ServiceCatalogCreate, ServiceCatalogUpdate, BulkEmailRequest, ActivityLogEntry,
     MessageCreate, MessageReply, CouponCreate
 )
 from typing import Optional
+from utils.service_catalog import ensure_service_catalog, next_service_number, slugify_service
 import uuid
 import logging
 import csv
@@ -359,49 +360,103 @@ async def get_map_data(admin: dict = Depends(require_admin)):
     return {"jobs": active_jobs, "crew": crew_with_location}
 
 
-# ─── Trades Management ─────────────────────────────────────────────────────
+# ─── Canonical Service Catalog Management ────────────────────────────────────
 
-@router.get("/trades")
-async def list_trades(admin: dict = Depends(require_admin)):
-    trades = await db.trades.find({}, {"_id": 0}).sort("name", 1).to_list(200)
-    return trades
+@router.get("/services")
+async def list_services(admin: dict = Depends(require_admin)):
+    await ensure_service_catalog()
+    return await db.service_catalog.find({}, {"_id": 0}).sort(
+        [("category", 1), ("sort_order", 1), ("name", 1)]
+    ).to_list(1000)
 
 
-@router.post("/trades")
-async def create_trade(data: TradeCreate, request: Request, admin: dict = Depends(require_admin)):
-    existing = await db.trades.find_one({"name": {"$regex": f"^{data.name}$", "$options": "i"}})
-    if existing:
-        raise HTTPException(status_code=400, detail="Trade already exists")
-    trade = {
+@router.post("/services", status_code=201)
+async def create_service(data: ServiceCatalogCreate, request: Request, admin: dict = Depends(require_admin)):
+    await ensure_service_catalog()
+    name = data.name.strip()
+    slug = slugify_service(data.slug or name)
+    if not slug:
+        raise HTTPException(status_code=400, detail="A valid service name or slug is required")
+    if await db.service_catalog.find_one({"slug": slug}, {"_id": 1}):
+        raise HTTPException(status_code=409, detail="A service with this name or slug already exists")
+
+    number = await next_service_number()
+    now = datetime.now(timezone.utc).isoformat()
+    service = {
         "id": str(uuid.uuid4()),
-        "name": data.name,
+        "service_number": number,
+        "service_code": f"DLC-SVC-{number:06d}",
+        "name": name,
+        "description": data.description.strip(),
+        "category": data.category.strip(),
+        "icon": data.icon.strip() or "🛠️",
+        "icon_image_url": data.icon_image_url.strip() if data.icon_image_url else None,
+        "slug": slug,
+        "aliases": sorted({item.strip() for item in data.aliases if item.strip()}),
+        "application_fee_cents": data.application_fee_cents,
+        "job_request_fee_cents": data.job_request_fee_cents,
+        "currency": "USD",
         "is_active": data.is_active,
-        "created_at": datetime.now(timezone.utc).isoformat()
+        "sort_order": data.sort_order,
+        "created_at": now,
+        "updated_at": now,
+        "created_by": admin["id"],
+        "updated_by": admin["id"],
+        "schema_version": 1,
     }
-    await db.trades.insert_one(trade)
-    await log_activity(request, admin, "create_trade", "trade", trade["id"], f"Created: {data.name}")
-    return {k: v for k, v in trade.items() if k != "_id"}
+    try:
+        await db.service_catalog.insert_one(service)
+    except Exception:
+        raise HTTPException(status_code=409, detail="The service could not be saved because its name or slug is already in use")
+    await log_activity(request, admin, "create_service", "service", service["id"], f"Created {service['service_code']}: {name}")
+    return {key: value for key, value in service.items() if key != "_id"}
 
 
-@router.put("/trades/{trade_id}")
-async def update_trade(trade_id: str, data: TradeUpdate, request: Request, admin: dict = Depends(require_admin)):
-    trade = await db.trades.find_one({"id": trade_id})
-    if not trade:
-        raise HTTPException(status_code=404, detail="Trade not found")
-    update = {k: v for k, v in data.model_dump().items() if v is not None}
-    await db.trades.update_one({"id": trade_id}, {"$set": update})
-    await log_activity(request, admin, "update_trade", "trade", trade_id, str(update))
-    return {"message": "Trade updated"}
+@router.put("/services/{service_id}")
+async def update_service(service_id: str, data: ServiceCatalogUpdate, request: Request, admin: dict = Depends(require_admin)):
+    service = await db.service_catalog.find_one({"id": service_id}, {"_id": 0})
+    if not service:
+        raise HTTPException(status_code=404, detail="Service not found")
+
+    update = {key: value for key, value in data.model_dump().items() if value is not None}
+    if "name" in update:
+        update["name"] = update["name"].strip()
+    if "category" in update:
+        update["category"] = update["category"].strip()
+    if "icon" in update:
+        update["icon"] = update["icon"].strip() or "🛠️"
+    if "icon_image_url" in update:
+        update["icon_image_url"] = update["icon_image_url"].strip() or None
+    if "aliases" in update:
+        update["aliases"] = sorted({str(item).strip() for item in update["aliases"] if str(item).strip()})
+    if "name" in update or "slug" in update:
+        update["slug"] = slugify_service(update.get("slug") or update.get("name") or service["name"])
+        if not update["slug"]:
+            raise HTTPException(status_code=400, detail="A valid service name or slug is required")
+        duplicate = await db.service_catalog.find_one(
+            {"slug": update["slug"], "id": {"$ne": service_id}}, {"_id": 1}
+        )
+        if duplicate:
+            raise HTTPException(status_code=409, detail="A service with this name or slug already exists")
+    update["updated_at"] = datetime.now(timezone.utc).isoformat()
+    update["updated_by"] = admin["id"]
+    if update:
+        await db.service_catalog.update_one({"id": service_id}, {"$set": update})
+    await log_activity(request, admin, "update_service", "service", service_id, str(update))
+    return {"message": "Service updated", "service": await db.service_catalog.find_one({"id": service_id}, {"_id": 0})}
 
 
-@router.delete("/trades/{trade_id}")
-async def delete_trade(trade_id: str, request: Request, admin: dict = Depends(require_admin)):
-    trade = await db.trades.find_one({"id": trade_id})
-    if not trade:
-        raise HTTPException(status_code=404, detail="Trade not found")
-    await db.trades.delete_one({"id": trade_id})
-    await log_activity(request, admin, "delete_trade", "trade", trade_id, f"Deleted: {trade.get('name')}")
-    return {"message": "Trade deleted"}
+@router.delete("/services/{service_id}")
+async def archive_service(service_id: str, request: Request, admin: dict = Depends(require_admin)):
+    service = await db.service_catalog.find_one({"id": service_id})
+    if not service:
+        raise HTTPException(status_code=404, detail="Service not found")
+    await db.service_catalog.update_one(
+        {"id": service_id},
+        {"$set": {"is_active": False, "updated_at": datetime.now(timezone.utc).isoformat(), "updated_by": admin["id"]}},
+    )
+    await log_activity(request, admin, "archive_service", "service", service_id, f"Archived {service.get('name')}")
+    return {"message": "Service archived; historical profiles and jobs remain intact"}
 
 
 # ─── CMS ─────────────────────────────────────────────────────────────────────
