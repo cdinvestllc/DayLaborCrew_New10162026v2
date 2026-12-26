@@ -76,6 +76,7 @@ class LocationUpdate(BaseModel):
 class JobCreate(BaseModel):
     title: str = Field(..., min_length=3, max_length=120)
     description: str = Field(..., min_length=10, max_length=4000)
+    task_type: str = Field("short_shift", pattern="^(one_time_task|short_shift|temporary_crew_assistance)$")
     trade: str = Field(..., min_length=1, max_length=60)
     crew_needed: int = Field(..., ge=1, le=50)
     start_time: str
@@ -93,6 +94,7 @@ class JobCreate(BaseModel):
 class JobUpdate(BaseModel):
     title: Optional[str] = Field(None, min_length=3, max_length=120)
     description: Optional[str] = Field(None, min_length=10, max_length=4000)
+    task_type: Optional[str] = Field(None, pattern="^(one_time_task|short_shift|temporary_crew_assistance)$")
     trade: Optional[str] = Field(None, min_length=1, max_length=60)
     crew_needed: Optional[int] = Field(None, ge=1, le=50)
     start_time: Optional[str] = Field(None, min_length=1, max_length=80)
