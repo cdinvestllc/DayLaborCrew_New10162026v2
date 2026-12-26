@@ -89,10 +89,10 @@ async def start_conversation(data: ConversationStart, current_user: dict = Depen
             "sender_name": current_user.get("name", "User"), "sender_role": sender_role,
             "body": data.body, "created_at": now,
         }
+        read_by = list(set(existing.get("read_by", []) + [current_user["id"]]) - {recipient["id"]})
         await db.marketplace_conversations.update_one(
             {"thread_id": existing["thread_id"]},
-            {"$push": {"replies": reply}, "$set": {"updated_at": now},
-             "$addToSet": {"read_by": current_user["id"]}, "$pull": {"read_by": recipient["id"]}},
+            {"$push": {"replies": reply}, "$set": {"updated_at": now, "read_by": read_by}},
         )
         thread_id = existing["thread_id"]
     else:
@@ -165,10 +165,10 @@ async def reply_conversation(thread_id: str, data: ConversationReply, current_us
         "sender_name": current_user.get("name", "User"), "sender_role": role,
         "body": data.body.strip(), "created_at": now,
     }
+    read_by = list(set(doc.get("read_by", []) + [current_user["id"]]) - {other_id})
     await db.marketplace_conversations.update_one(
         {"thread_id": thread_id},
-        {"$push": {"replies": reply}, "$set": {"updated_at": now},
-         "$addToSet": {"read_by": current_user["id"]}, "$pull": {"read_by": other_id}},
+        {"$push": {"replies": reply}, "$set": {"updated_at": now, "read_by": read_by}},
     )
     await db.notifications.insert_one({
         "id": str(uuid.uuid4()), "user_id": other_id, "type": "marketplace_message",
