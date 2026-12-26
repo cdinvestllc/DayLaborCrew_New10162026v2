@@ -10,8 +10,18 @@ from types import SimpleNamespace
 
 import pytest
 
+# This test module may import application routers, which intentionally validate
+# security configuration at import time. Keep these values isolated and test-only.
 os.environ.setdefault("MONGO_URL", "mongodb://127.0.0.1:27017")
 os.environ.setdefault("DB_NAME", "daylaborcrew_ai_provider_unit_test")
+os.environ.setdefault(
+    "JWT_SECRET_KEY",
+    "daylaborcrew-ai-provider-tests-only-strong-secret-not-for-any-environment",
+)
+os.environ.setdefault("JWT_EXPIRE_HOURS", "1")
+os.environ.setdefault("TRUSTED_PROXY_HOPS", "0")
+os.environ.setdefault("CORS_ORIGINS", "http://localhost:3000")
+os.environ.setdefault("AI_PROVIDER", "none")
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND_DIR))
