@@ -153,7 +153,7 @@ export default function Navbar({ minimal = false }) {
                 </div>
                 <div>
                   <p className="text-white font-semibold">{user.name}</p>
-                  <p className="text-[#7EC8E3] text-xs capitalize">{user.role}</p>
+                  <p className="text-[#7EC8E3] text-xs capitalize">{user.role === "crew" ? "DayLaborCrew Daily Laborers" : user.role === "contractor" ? "DayLaborCrew Client" : user.role}</p>
                 </div>
               </div>
               <Link to={dashboardPath} onClick={() => setMobileOpen(false)} className="flex items-center gap-2 py-2 text-white text-sm"><LayoutDashboard className="w-4 h-4" /> {t("Dashboard")}</Link>
