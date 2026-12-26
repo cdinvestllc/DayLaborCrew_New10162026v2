@@ -173,7 +173,7 @@ export default function CrewDashboard() {
           toast.success("Payment received. Your Verified Badge application is awaiting review.");
           await refreshUser?.();
           setPollingVerified(false);
-          setSearchParams(params => { params.delete("verified_session_id"); return params; });
+          setSearchParams(params => { const next = new URLSearchParams(params); next.delete("verified_session_id"); return next; });
           return;
         }
       } catch {}
