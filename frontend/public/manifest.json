@@ -13,8 +13,8 @@
   ],
   "start_url": "/",
   "display": "standalone",
-  "theme_color": "#0B1D36",
-  "background_color": "#0B1D36",
+  "theme_color": "#050A30",
+  "background_color": "#050A30",
   "orientation": "any",
   "scope": "/",
   "categories": ["productivity", "business"]
