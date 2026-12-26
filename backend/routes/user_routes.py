@@ -11,6 +11,7 @@ import logging
 from auth import limiter
 from utils.geocoding import valid_coords, distance_between, autocomplete_address
 from utils.profile_view import build_user_view, user_coords, rating_breakdown
+from utils.service_catalog import ensure_service_catalog, build_service_lookup, slugify_service
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -25,6 +26,35 @@ async def get_me(current_user: dict = Depends(get_current_user)):
 @router.put("/profile")
 async def update_profile(data: ProfileUpdate, current_user: dict = Depends(get_current_user)):
     update = {k: v for k, v in data.model_dump().items() if v is not None}
+    # The service catalog is the authority for skills/trades; legacy text fields
+    # are accepted only as aliases and normalized into service IDs.
+    service_selection_requested = (
+        data.service_ids is not None or data.primary_service_id is not None
+        or data.trade is not None or data.skills is not None
+    )
+    if service_selection_requested:
+        await ensure_service_catalog()
+        services = await db.service_catalog.find({"is_active": True}, {"_id": 0}).to_list(1000)
+        by_id, by_name = build_service_lookup(services)
+        requested_ids = list(dict.fromkeys(data.service_ids or [])) if data.service_ids is not None else []
+        if data.service_ids is None:
+            legacy_labels = ([data.trade] if data.trade else []) + list(data.skills or [])
+            for label in legacy_labels:
+                match = by_name.get(slugify_service(str(label)))
+                if match and match["id"] not in requested_ids:
+                    requested_ids.append(match["id"])
+        if any(service_id not in by_id for service_id in requested_ids):
+            raise HTTPException(status_code=400, detail="One or more selected services are unavailable. Refresh the Service Catalog and try again.")
+        if current_user.get("role") == "crew" and not requested_ids:
+            raise HTTPException(status_code=400, detail="Choose at least one skill, trade, or service from the Service Catalog")
+        primary_id = data.primary_service_id if data.primary_service_id in requested_ids else (requested_ids[0] if requested_ids else None)
+        selected = [by_id[service_id] for service_id in requested_ids]
+        update["service_ids"] = requested_ids
+        update["primary_service_id"] = primary_id
+        update["trade"] = by_id[primary_id]["name"] if primary_id else ""
+        update["skills"] = [item["name"] for item in selected]
+    update.pop("trade", None) if not service_selection_requested else None
+    update.pop("skills", None) if not service_selection_requested else None
     if data.username is not None:
         username = data.username.strip()
         existing = await db.users.find_one({"username": {"$regex": f"^{username}$", "$options": "i"}, "id": {"$ne": current_user["id"]}}, {"_id": 1})
