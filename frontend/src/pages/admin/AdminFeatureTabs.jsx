@@ -1607,7 +1607,8 @@ function VerifiedContractorsAdminSection() {
                   <p className="font-bold text-[#050A30] dark:text-white">{worker.name || "Unnamed worker"}</p>
                   <p className="text-xs text-slate-500">{worker.email || "No email"} · {worker.phone || "No phone"}</p>
                   <p className="text-xs text-slate-500 mt-1">{worker.trade || "No primary trade"} · {worker.location?.city || "Location not set"} {worker.location?.state || ""}</p>
-                  <p className="text-xs text-slate-500 mt-1">Profile photo: {worker.profile_photo ? "Provided" : "Missing"} · Skills: {(worker.skills || []).length} · Portfolio: {(worker.portfolio || []).length} items</p>
+                  <p className="text-xs text-slate-500 mt-1">Identity provider: {worker.identity_verification_status || "Not completed"} · Profile photo: {worker.profile_photo ? "Provided" : "Missing"} · Skills: {(worker.skills || []).length} · Portfolio: {(worker.portfolio || []).length} items</p>
+                  
                   <p className="text-xs text-amber-700 dark:text-amber-300 mt-1">Paid application — awaiting human review</p>
                 </div>
                 <div className="flex gap-2">
