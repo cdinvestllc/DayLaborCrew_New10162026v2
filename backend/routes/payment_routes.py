@@ -788,6 +788,8 @@ async def create_verified_contractor_session(request: Request, current_user: dic
     plan = "verified_worker" if is_worker else "verified_contractor"
     if current_user.get("verification_application_status") == "pending_review":
         raise HTTPException(status_code=409, detail="Your paid verification application is already under review")
+    if current_user.get("verification_refund_required"):
+        raise HTTPException(status_code=409, detail="A prior application refund must be completed before reapplying")
     expiry_field = "verified_worker_expires_at" if is_worker else "verified_expires_at"
     active_field = "is_verified_worker" if is_worker else "is_verified_contractor"
     expires = _parse_dt(current_user.get(expiry_field))
