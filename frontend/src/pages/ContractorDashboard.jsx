@@ -73,6 +73,7 @@ export default function ContractorDashboard() {
   const [selectedState, setSelectedState] = useState("");
   const [boostJob, setBoostJob] = useState(null);
   const [verifiedFee, setVerifiedFee] = useState(39.99);
+  const [verifiedSalesEnabled, setVerifiedSalesEnabled] = useState(false);
   const [verifiedLoading, setVerifiedLoading] = useState(false);
   const [pollingVerified, setPollingVerified] = useState(false);
   const [jobForm, setJobForm] = useState({
@@ -109,7 +110,7 @@ export default function ContractorDashboard() {
       setUserLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
     });
     // Fetch verified contractor fee
-    axios.get(`${API}/payments/verified-contractor/fee`).then(r => setVerifiedFee(r.data.fee)).catch(() => {});
+    axios.get(`${API}/payments/verified-contractor/fee`).then(r => { setVerifiedFee(r.data.fee); setVerifiedSalesEnabled(Boolean(r.data.sales_enabled)); }).catch(() => {});
   }, [fetchJobs, fetchCrew]);
 
   // Poll verified contractor payment status when redirected back
@@ -293,11 +294,11 @@ export default function ContractorDashboard() {
                 <p className="text-blue-200 text-xs">Apply for a DayLaborCrew Verified Badge. We review your account and profile before the badge appears; payment does not guarantee approval.</p>
               </div>
             </div>
-            <button onClick={startVerifiedCheckout} disabled={verifiedLoading}
+            <button onClick={startVerifiedCheckout} disabled={verifiedLoading || !verifiedSalesEnabled}
               className="flex items-center gap-2 bg-white text-[#0000FF] px-5 py-2.5 rounded-xl font-extrabold text-sm hover:bg-blue-50 transition-colors disabled:opacity-70 flex-shrink-0"
               data-testid="get-verified-btn">
               {verifiedLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
-              {verifiedLoading ? "Loading..." : `Apply for Verified Badge — ${verifiedFee}`}
+              {verifiedLoading ? "Loading..." : verifiedSalesEnabled ? `Apply for Verified Badge — ${verifiedFee}` : "Verified Badge — Opening Soon"}
             </button>
           </div>
         )}
