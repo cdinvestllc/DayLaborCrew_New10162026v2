@@ -9,6 +9,7 @@ import axios from "axios";
 import { Camera, Star, Gift, Copy, Check, Edit2, Save, MapPin, Phone, Briefcase, User, Plus, X, Image, MessageSquare, Shield } from "lucide-react";
 import SafeImage from "../components/SafeImage";
 import { resolveImageUrl } from "../lib/media";
+import ProfileBoostCard from "../components/ProfileBoostCard";
 import ServiceCatalogPicker from "../components/ServiceCatalogPicker";
 import { useSearchParams } from "react-router-dom";
 
@@ -373,6 +374,8 @@ export default function ProfilePage() {
                 </div>
               )}
             </div>
+
+            {user?.role === "crew" && <ProfileBoostCard />}
 
             {/* Referral Card */}
             {referralInfo && (
