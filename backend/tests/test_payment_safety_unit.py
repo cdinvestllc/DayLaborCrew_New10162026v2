@@ -695,3 +695,27 @@ def test_wallet_provider_controls_do_not_enable_without_each_provider_gate(monke
     state = run(wallet.provider_state())
     assert state["wallet_funding_enabled"] is False
     assert state["providers"]["stripe"]["enabled"] is True
+
+
+def test_square_webhook_signature_verifies_exact_raw_body_and_notification_url(monkeypatch):
+    import base64
+    import hashlib
+    import hmac
+
+    raw = b'{"type":"payment.completed","data":{"id":"payment-test"}}'
+    url = "https://example.invalid/api/wallet/square/webhook"
+    key = "square-webhook-test-key"
+    monkeypatch.setenv("SQUARE_WEBHOOK_SIGNATURE_KEY", key)
+    monkeypatch.setenv("SQUARE_WEBHOOK_NOTIFICATION_URL", url)
+    digest = hmac.new(key.encode(), url.encode() + raw, hashlib.sha256).digest()
+    signature = base64.b64encode(digest).decode()
+    assert wallet.verify_square_webhook_signature(raw, signature) is True
+    assert wallet.verify_square_webhook_signature(raw + b" ", signature) is False
+
+
+def test_wallet_package_prices_are_server_defined_and_integer_cents():
+    assert wallet.WALLET_PACKAGES == {
+        "starter": {"credit_cents": 2000, "charge_cents": 2000},
+        "growth": {"credit_cents": 5000, "charge_cents": 4500},
+        "business": {"credit_cents": 10000, "charge_cents": 8500},
+    }
