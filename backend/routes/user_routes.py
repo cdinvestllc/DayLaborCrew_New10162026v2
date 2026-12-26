@@ -234,6 +234,13 @@ async def search_crew(
                 for item in (member.get("certifications") or [])
             )
         ]
+    if min_rating > 0:
+        def meets_min_rating(member):
+            try:
+                return float(member.get("rating") or 0) >= min_rating
+            except (TypeError, ValueError):
+                return False
+        crew = [member for member in crew if meets_min_rating(member)]
 
     origin = valid_coords(lat, lng)
     radius = min(max(float(radius or 50), 1), 250)
