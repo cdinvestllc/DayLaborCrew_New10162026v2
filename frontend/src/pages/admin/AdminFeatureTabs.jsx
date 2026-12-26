@@ -1148,12 +1148,12 @@ function AdminMessagesTab() {
 
   useEffect(() => {
     loadThreads();
-    axios.get(`${API}/admin/users?limit=100`).then(r => setUsers(r.data.users || [])).catch(() => {});
+    axios.get(`${API}/admin/users?status=active&limit=100`).then(r => setUsers(r.data.users || [])).catch(() => {});
   }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      axios.get(`${API}/admin/users?limit=100&search=${encodeURIComponent(userSearch)}`)
+      axios.get(`${API}/admin/users?status=active&limit=100&search=${encodeURIComponent(userSearch)}`)
         .then(r => setUsers(r.data.users || [])).catch(() => {});
     }, 250);
     return () => clearTimeout(timer);
@@ -1300,7 +1300,7 @@ function AdminMessagesTab() {
               data-testid="compose-recipient">
               <option value="">Select recipient...</option>
               {users.filter(u => !["admin", "super_admin"].includes(u.role)).map(u => (
-                <option key={u.id} value={u.id}>{u.name} ({u.role})</option>
+                <option key={u.id} value={u.id}>{u.display_name || u.username || u.name} ({u.role})</option>
               ))}
             </select>}
             {audienceMode === "selected" && <div className="space-y-2 border border-slate-200 dark:border-slate-700 rounded-lg p-3">
@@ -1324,7 +1324,7 @@ function AdminMessagesTab() {
             <textarea rows={4} placeholder="Message body..." value={compose.body} onChange={e => setCompose(c => ({ ...c, body: e.target.value }))}
               className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
               data-testid="compose-body" />
-            {audienceMode !== "single" && audienceConfirm && <p className="text-sm font-semibold text-amber-700 dark:text-amber-300">Confirm delivery to {audienceMode === "all" ? "all currently eligible active users (${allRecipientCount ?? "counting…"})" : selectedRecipients.length + " selected users"}.</p>}
+            {audienceMode !== "single" && audienceConfirm && <p className="text-sm font-semibold text-amber-700 dark:text-amber-300">Confirm delivery to {audienceMode === "all" ? `all currently eligible active users (${allRecipientCount ?? "counting…"})` : `${selectedRecipients.length} selected users`}.</p>}
             <div className="flex gap-2">
               <button onClick={audienceMode === "single" ? sendMessage : sendAudienceMessage} disabled={sending || audienceSending}
                 className="flex items-center gap-2 bg-[#0000FF] text-white px-5 py-2.5 rounded-lg font-bold hover:bg-blue-700 disabled:opacity-60"
