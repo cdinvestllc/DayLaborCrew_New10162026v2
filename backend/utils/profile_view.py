@@ -31,19 +31,50 @@ def mask_email(email):
     return f"{name[:1]}•••@{domain}"
 
 
+async def has_paid_job_connection(viewer: dict | None, target: dict, job_id: str | None) -> bool:
+    """A marketplace unlock is valid only for the exact paid job and both participants."""
+    if not viewer or not job_id:
+        return False
+    if viewer.get("role") not in ("crew", "contractor") or target.get("role") not in ("crew", "contractor"):
+        return False
+    if viewer.get("role") == target.get("role"):
+        return False
+    contractor_id = viewer["id"] if viewer.get("role") == "contractor" else target["id"]
+    crew_id = viewer["id"] if viewer.get("role") == "crew" else target["id"]
+    job = await db.jobs.find_one({
+        "id": job_id, "contractor_id": contractor_id, "wallet_post_paid": True,
+        "post_payment_ledger_id": {"$exists": True},
+    }, {"_id": 1})
+    if not job:
+        return False
+    application = await db.job_applications.find_one({
+        "job_id": job_id, "contractor_id": contractor_id, "crew_id": crew_id,
+        "status": "submitted", "payment_ledger_id": {"$exists": True},
+    }, {"_id": 1})
+    return bool(application)
+
+
 async def has_contact_access(viewer: dict | None, target: dict) -> bool:
-    """Self, staff, a shared accepted job, or a paid contact unlock."""
+    """Self/staff, a paired paid job connection, or a legacy separately-paid unlock."""
     if not viewer:
         return False
     if viewer["id"] == target["id"] or viewer.get("role") in STAFF_ROLES:
         return True
-    pair = [
-        {"contractor_id": viewer["id"], "crew_accepted": target["id"]},
-        {"contractor_id": target["id"], "crew_accepted": viewer["id"]},
-    ]
-    if await db.jobs.find_one({"$or": pair}, {"_id": 1}):
-        return True
-    return bool(await db.contact_unlocks.find_one({"$or": [{"buyer_id": viewer["id"], "target_id": target["id"]}, {"buyer_id": target["id"], "target_id": viewer["id"]}]}, {"_id": 1}))
+    contractor_id = viewer["id"] if viewer.get("role") == "contractor" else target["id"]
+    crew_id = viewer["id"] if viewer.get("role") == "crew" else target["id"]
+    if viewer.get("role") in ("crew", "contractor") and target.get("role") in ("crew", "contractor") and viewer.get("role") != target.get("role"):
+        application = await db.job_applications.find_one({
+            "contractor_id": contractor_id, "crew_id": crew_id, "status": "submitted",
+            "payment_ledger_id": {"$exists": True},
+        }, {"_id": 0, "job_id": 1})
+        if application and await has_paid_job_connection(viewer, target, application.get("job_id")):
+            return True
+    return bool(await db.contact_unlocks.find_one({
+        "$or": [
+            {"buyer_id": viewer["id"], "target_id": target["id"]},
+            {"buyer_id": target["id"], "target_id": viewer["id"]},
+        ]
+    }, {"_id": 1}))
 
 
 async def build_user_view(target: dict, viewer: dict | None, include_coords: bool = False) -> dict:
