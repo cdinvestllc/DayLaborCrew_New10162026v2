@@ -248,13 +248,13 @@ export default function ContractorDashboard() {
   const myMapJobs = jobs.filter(j => ["open", "fulfilled", "in_progress"].includes(j.status));
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#020617]" style={{ fontFamily: "Inter, sans-serif" }}>
+    <div className="contractor-dashboard min-h-screen bg-slate-50 dark:bg-[#020617]" style={{ fontFamily: "Inter, sans-serif" }}>
       <Navbar />
       {boostJob && <BoostJobModal job={boostJob} onClose={() => setBoostJob(null)} onSuccess={() => { setBoostJob(null); fetchJobs(); }} />}
       {ratingJob && <RatingModal job={ratingJob} onClose={() => setRatingJob(null)} onSubmit={submitRatings} />}
       {offerCrew && <OfferCrewModal crew={offerCrew} jobs={jobs} onClose={() => setOfferCrew(null)} />}
 
-      <div className="max-w-[1400px] mx-auto px-4 py-4">
+      <div className="contractor-dashboard__content max-w-[1400px] mx-auto px-4 py-4">
 
         {/* Verified Contractor Banner */}
         {pollingVerified && (
@@ -305,7 +305,7 @@ export default function ContractorDashboard() {
           </div>
         )}
 
-        <div className="flex items-center justify-between mb-4">
+        <div className="contractor-dashboard__header flex items-center justify-between mb-4">
           <div>
             <h1 className="text-2xl font-extrabold text-[#050A30] dark:text-white" style={{ fontFamily: "Manrope, sans-serif" }}>
               {user?.company_name || user?.name}
@@ -331,7 +331,7 @@ export default function ContractorDashboard() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="contractor-dashboard__layout grid grid-cols-1 lg:grid-cols-12 gap-4">
           {/* LEFT SIDEBAR */}
           <div className="lg:col-span-3 space-y-3">
             <div className="card p-4">
