@@ -23,7 +23,7 @@ import { resolveImageUrl } from "../lib/media";
 
 const API = `${import.meta.env.REACT_APP_BACKEND_URL}/api`;
 
-const TRADES = ["Carpentry", "Electrical", "Plumbing", "Painting", "Landscaping", "Masonry", "HVAC", "Roofing", "Drywall", "General Labor", "Demolition", "Concrete"];
+const TRADES = ["General Labor", "Moving/Hauling", "Cleaning", "Carpentry", "Electrical", "Plumbing", "Painting", "Landscaping", "Masonry", "HVAC", "Roofing", "Drywall", "Demolition", "Concrete"];
 
 function RatingModal({ job, onClose, onSubmit }) {
   const [ratings, setRatings] = useState({});
