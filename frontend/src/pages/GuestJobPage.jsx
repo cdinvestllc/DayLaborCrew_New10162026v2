@@ -8,9 +8,8 @@ import AddressAutocomplete from "../components/AddressAutocomplete";
 import { useLanguage } from "../contexts/LanguageContext";
 
 const API = `${import.meta.env.REACT_APP_BACKEND_URL}/api`;
-const TRADES = ["General Labor", "Carpentry", "Electrical", "Plumbing", "Painting", "Landscaping", "Masonry", "HVAC", "Roofing", "Drywall", "Demolition", "Concrete", "Moving/Hauling", "Cleaning"];
 const field = "w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm bg-white text-slate-900 placeholder:text-slate-400 dark:bg-slate-800 dark:text-white focus:outline-none focus:border-[#0000FF]";
-const EMPTY = { title: "", description: "", task_type: "one_time_task", trade: "", crew_needed: 1, start_time: "", end_time: "", pay_rate: "", address: "", lat: null, lng: null, city: "", state: "", poster_name: "", poster_email: "", poster_phone: "" };
+const EMPTY = { title: "", description: "", task_type: "one_time_task", service_id: "", crew_needed: 1, start_time: "", end_time: "", pay_rate: "", address: "", lat: null, lng: null, city: "", state: "", poster_name: "", poster_email: "", poster_phone: "" };
 
 function Field({ label, children }) {
   return <label className="block"><span className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">{label}</span>{children}</label>;
@@ -21,9 +20,16 @@ export default function GuestJobPage() {
   const { t } = useLanguage();
   const [params] = useSearchParams();
   const [form, setForm] = useState(EMPTY);
+  const [services, setServices] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const [status, setStatus] = useState(params.get("guest_session_id") ? "checking" : "form");
   const set = (k) => (e) => setForm(f => ({ ...f, [k]: e.target.value }));
+
+  useEffect(() => {
+    axios.get(`${API}/public/services`)
+      .then(response => setServices(response.data || []))
+      .catch(() => toast.error("Could not load the Service Catalog. Refresh the page to try again."));
+  }, []);
 
   useEffect(() => {
     const sessionId = params.get("guest_session_id");
@@ -45,6 +51,11 @@ export default function GuestJobPage() {
     if (!window.confirm("Continue to the $9.99 payment? Your job is published only after payment is confirmed.")) return;
     setSubmitting(true);
     try {
+      if (!services.some(service => service.id === form.service_id && service.is_active !== false)) {
+        toast.error("Choose an active category from the Service Catalog.");
+        setSubmitting(false);
+        return;
+      }
       const res = await axios.post(`${API}/payments/guest-job/checkout`, {
         ...form, crew_needed: Number(form.crew_needed), pay_rate: Number(form.pay_rate), end_time: form.end_time || null,
         origin_url: window.location.origin,
@@ -103,8 +114,17 @@ export default function GuestJobPage() {
                     <Field label={t("What do you need help with? *")}><input required minLength={3} className={field} value={form.title} onChange={set("title")} data-testid="guest-title" /></Field>
           <Field label={t("Tell us what needs to be done *")}><textarea required minLength={20} rows={4} className={field} value={form.description} onChange={set("description")} data-testid="guest-description" /></Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label={t("Category of help *")}><select required className={field} value={form.trade} onChange={set("trade")} data-testid="guest-trade">
-              <option value="">{t("Choose a category")}</option>{TRADES.map(t => <option key={t} value={t.toLowerCase()}>{t}</option>)}</select></Field>
+            <Field label={t("Category of help *")}>
+              <select required className={field} value={form.service_id} onChange={set("service_id")} data-testid="guest-service">
+                <option value="">{t("Choose a service category")}</option>
+                {[...new Set(services.map(service => service.category || "General Services"))].map(category => (
+                  <optgroup key={category} label={category}>
+                    {services.filter(service => (service.category || "General Services") === category && service.is_active !== false)
+                      .map(service => <option key={service.id} value={service.id}>{service.name}</option>)}
+                  </optgroup>
+                ))}
+              </select>
+            </Field>
             <Field label={t("How many people do you need? *")}><input required type="number" min="1" max="20" className={field} value={form.crew_needed} onChange={set("crew_needed")} data-testid="guest-crew-needed" /></Field>
             <Field label={t("When do you need help? *")}><input required type="datetime-local" className={field} value={form.start_time} onChange={set("start_time")} data-testid="guest-start" /></Field>
             <Field label={t("When should the work end? (optional)")}><input type="datetime-local" min={form.start_time} className={field} value={form.end_time} onChange={set("end_time")} data-testid="guest-end" /></Field>
