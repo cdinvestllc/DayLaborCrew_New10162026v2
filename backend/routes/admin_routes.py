@@ -1133,6 +1133,8 @@ async def get_verified_fee(admin: dict = Depends(require_admin)):
     return {
         "verified_contractor_fee": (settings or {}).get("verified_contractor_fee", 39.99),
         "verified_worker_fee": (settings or {}).get("verified_worker_fee", 19.99),
+        "sales_enabled": os.environ.get("VERIFIED_BADGE_SALES_ENABLED", "false").lower() == "true",
+        "identity_review_enabled": os.environ.get("VERIFIED_BADGE_IDENTITY_REVIEW_ENABLED", "false").lower() == "true",
         "verified_page_header": (settings or {}).get("verified_page_header", "FIND VERIFIED CONTRACTORS"),
         "verified_page_tagline": (settings or {}).get("verified_page_tagline", "For property owners, apartments and home owners.")
     }
