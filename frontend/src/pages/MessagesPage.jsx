@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import axios from "axios";
-import { ArrowLeft, Send, MessageSquare, UserRound, MapPin, Star, Briefcase, ShieldCheck, Images, RefreshCw, Globe, Users, Clock, Truck } from "lucide-react";
+import { ArrowLeft, Send, MessageSquare, UserRound, MapPin, Star, Briefcase, ShieldCheck, Images, RefreshCw, Globe, Users, Clock, Truck, Search, Bell, LockKeyhole } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { useLanguage } from "../contexts/LanguageContext";
 import { useWebSocket } from "../contexts/WebSocketContext";
@@ -79,10 +79,12 @@ export default function MessagesPage() {
   const [sending, setSending] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [error, setError] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [searchTerm, setSearchTerm] = useState("");
 
   const loadThreads = useCallback(async () => {
     try {
-      const r = await axios.get(`${API}/messages/conversations`);
+      const r = await axios.get(\`\${API}/messages/conversations\`);
       setThreads(Array.isArray(r.data) ? r.data : []);
     } catch (e) {
       setError(e?.response?.data?.detail || (isSpanish ? "No se pudieron cargar los mensajes." : "Could not load messages."));
@@ -100,35 +102,48 @@ export default function MessagesPage() {
   }), [addListener, loadThreads, activeThread?.thread_id]);
 
   useEffect(() => {
-    if (!recipientId) { setRecipient(null); return; }
+    if (!recipientId) {
+      setRecipient(null);
+      setEligibleJobs([]);
+      return;
+    }
     let active = true;
     setSelectedJobId(jobId || "");
     Promise.all([
-      axios.get(`${API}/users/public/${recipientId}`),
-      axios.get(`${API}/messages/eligible-jobs/${recipientId}`)
+      axios.get(\`\${API}/users/public/\${recipientId}\`),
+      axios.get(\`\${API}/messages/eligible-jobs/\${recipientId}\`)
     ]).then(([profileResponse, jobsResponse]) => {
-      if (active) {
-        setRecipient(profileResponse.data);
-        setActiveThread(null);
-        setSubject(user?.role === "contractor" ? "Work opportunity" : "Question about a job");
-        const jobs = Array.isArray(jobsResponse.data) ? jobsResponse.data : [];
-        setEligibleJobs(jobs);
-        if (!jobId && jobs.length) setSelectedJobId(jobs[0].id);
-      }
+      if (!active) return;
+      const jobs = Array.isArray(jobsResponse.data) ? jobsResponse.data : [];
+      setRecipient(profileResponse.data);
+      setActiveThread(null);
+      setSubject(user?.role === "contractor" ? "Work opportunity" : "Question about a job");
+      setEligibleJobs(jobs);
+      setSelectedJobId(jobId && jobs.some(job => String(job.id) === String(jobId))
+        ? String(jobId)
+        : (jobs[0]?.id ? String(jobs[0].id) : ""));
+      setDraft("");
+      setShowProfile(false);
     }).catch(e => {
-      if (active) setError(e?.response?.data?.detail || (isSpanish ? "No hay una conexión de trabajo pagada disponible." : "No eligible paid job connection is available."));
+      if (active) setError(e?.response?.data?.detail || (isSpanish ? "No se pudo cargar este contacto." : "Could not load this contact."));
     });
     return () => { active = false; };
   }, [recipientId, jobId, user?.role, isSpanish]);
 
   const openThread = async (thread) => {
-    setLoadingThread(true); setError("");
+    setLoadingThread(true);
+    setError("");
     try {
-      const r = await axios.get(`${API}/messages/conversations/${thread.thread_id}`);
-      setActiveThread(r.data); setRecipient(null); setShowProfile(false);
+      const r = await axios.get(\`\${API}/messages/conversations/\${thread.thread_id}\`);
+      setActiveThread(r.data);
+      setRecipient(null);
+      setEligibleJobs([]);
+      setShowProfile(false);
+      setDraft("");
       await loadThreads();
-    } catch (e) { setError(e?.response?.data?.detail || "Could not open conversation"); }
-    finally { setLoadingThread(false); }
+    } catch (e) {
+      setError(e?.response?.data?.detail || (isSpanish ? "No se pudo abrir la conversación." : "Could not open conversation."));
+    } finally { setLoadingThread(false); }
   };
 
   useEffect(() => {
@@ -136,7 +151,11 @@ export default function MessagesPage() {
     let active = true;
     setLoadingThread(true);
     axios.get(API + "/messages/conversations/" + requestedThreadId).then(r => {
-      if (active) { setActiveThread(r.data); setRecipient(null); setShowProfile(false); }
+      if (active) {
+        setActiveThread(r.data);
+        setRecipient(null);
+        setShowProfile(false);
+      }
     }).catch(e => {
       if (active) setError(e?.response?.data?.detail || (isSpanish ? "No se pudo abrir la conversación." : "Could not open conversation."));
     }).finally(() => { if (active) setLoadingThread(false); });
@@ -146,31 +165,37 @@ export default function MessagesPage() {
   const sendNew = async (e) => {
     e.preventDefault();
     if (!recipient || !selectedJobId || !subject.trim() || !draft.trim()) return;
-    setSending(true); setError("");
+    setSending(true);
+    setError("");
     try {
-      const r = await axios.post(`${API}/messages/conversations`, {
+      const r = await axios.post(\`\${API}/messages/conversations\`, {
         recipient_id: recipient.id, subject: subject.trim(), body: draft.trim(), job_id: selectedJobId,
       });
-      setDraft(""); setRecipient(null);
+      setDraft("");
+      setRecipient(null);
       await loadThreads();
-      const thread = await axios.get(`${API}/messages/conversations/${r.data.thread_id}`);
+      const thread = await axios.get(\`\${API}/messages/conversations/\${r.data.thread_id}\`);
       setActiveThread(thread.data);
       navigate("/messages", { replace: true });
-    } catch (e) { setError(e?.response?.data?.detail || (isSpanish ? "No se pudo enviar el mensaje." : "Could not send message.")); }
-    finally { setSending(false); }
+    } catch (e) {
+      setError(e?.response?.data?.detail || (isSpanish ? "No se pudo enviar el mensaje." : "Could not send message."));
+    } finally { setSending(false); }
   };
 
   const sendReply = async (e) => {
     e.preventDefault();
     if (!draft.trim() || !activeThread) return;
-    setSending(true); setError("");
+    setSending(true);
+    setError("");
     try {
-      await axios.post(`${API}/messages/conversations/${activeThread.thread_id}/reply`, { body: draft.trim() });
+      await axios.post(\`\${API}/messages/conversations/\${activeThread.thread_id}/reply\`, { body: draft.trim() });
       setDraft("");
-      const r = await axios.get(`${API}/messages/conversations/${activeThread.thread_id}`);
-      setActiveThread(r.data); await loadThreads();
-    } catch (e) { setError(e?.response?.data?.detail || (isSpanish ? "No se pudo enviar la respuesta." : "Could not send reply.")); }
-    finally { setSending(false); }
+      const r = await axios.get(\`\${API}/messages/conversations/\${activeThread.thread_id}\`);
+      setActiveThread(r.data);
+      await loadThreads();
+    } catch (e) {
+      setError(e?.response?.data?.detail || (isSpanish ? "No se pudo enviar la respuesta." : "Could not send reply."));
+    } finally { setSending(false); }
   };
 
   const profile = activeThread?.other_profile || recipient;
@@ -178,80 +203,222 @@ export default function MessagesPage() {
     { id: activeThread.id, sender_id: activeThread.sender_id, sender_name: activeThread.sender_name, body: activeThread.body, created_at: activeThread.created_at },
     ...(activeThread.replies || []),
   ] : [], [activeThread]);
-  const conversationVisible = Boolean(activeThread || recipient);
 
-  if (!user || !["crew","contractor"].includes(user.role)) return <div className="min-h-screen"><Navbar /><div className="p-8 text-center">Messaging is available in the Pro and client apps.</div></div>;
+  const hasInboundMessage = useCallback((thread) => (
+    thread.sender_id !== user?.id || (thread.replies || []).some(reply => reply.sender_id !== user?.id)
+  ), [user?.id]);
+  const contactedCount = useMemo(() => threads.filter(hasInboundMessage).length, [threads, hasInboundMessage]);
+  const unreadCount = useMemo(() => threads.filter(thread => thread.unread).length, [threads]);
+  const filteredThreads = useMemo(() => {
+    const needle = searchTerm.trim().toLowerCase();
+    return threads.filter(thread => {
+      if (filter === "received" && !hasInboundMessage(thread)) return false;
+      if (filter === "unread" && !thread.unread) return false;
+      if (!needle) return true;
+      const last = thread.replies?.length ? thread.replies[thread.replies.length - 1].body : thread.body;
+      const otherName = thread.other_profile?.company_name || thread.other_profile?.name || "";
+      return [otherName, thread.subject, last].some(value => String(value || "").toLowerCase().includes(needle));
+    });
+  }, [threads, filter, searchTerm, hasInboundMessage]);
+  const conversationVisible = Boolean(activeThread || recipient);
+  const closeMobileConversation = () => {
+    setActiveThread(null);
+    setRecipient(null);
+    setEligibleJobs([]);
+    navigate("/messages");
+  };
+
+  if (!user || !["crew", "contractor"].includes(user.role)) {
+    return <div className="min-h-screen"><Navbar /><div className="p-8 text-center">Messaging is available in the Pro and client apps.</div></div>;
+  }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
+    <div className="min-h-screen bg-[#F5F7FB] dark:bg-slate-950">
       <Navbar />
-      <main className="max-w-[1500px] mx-auto p-3 sm:p-5">
-        <div className="flex items-center justify-between mb-4 gap-2">
-          <div><h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">{isSpanish ? "Mensajes" : "Messages"}</h1><p className="text-xs text-slate-500">{user.role === "crew" ? (isSpanish ? "DayLaborCrew Daily Laborers" : "DayLaborCrew Daily Laborers") : "DayLaborCrew"}</p></div>
-          <button onClick={loadThreads} className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500" aria-label={isSpanish ? "Actualizar mensajes" : "Refresh messages"}><RefreshCw className="w-4 h-4" /></button>
+      <main className="max-w-[1600px] mx-auto px-3 py-4 sm:px-5 sm:py-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#050A30] dark:text-white" style={{ fontFamily: "Manrope, sans-serif" }}>
+                {isSpanish ? "Mensajes" : "Messages"}
+              </h1>
+              <span className="rounded-full bg-[#EAF0FF] text-[#0000FF] px-2.5 py-1 text-xs font-bold">{threads.length}</span>
+            </div>
+            <p className="text-sm text-slate-500 mt-1">
+              {isSpanish ? "Mantente conectado con clientes y profesionales." : "Keep every job conversation organized in one place."}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link to="/settings/app" className="inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm font-semibold text-[#050A30] dark:text-slate-100 hover:border-[#0000FF]">
+              <Bell className="w-4 h-4 text-[#0000FF]" /><span>{isSpanish ? "Notificaciones" : "Notification settings"}</span>
+            </Link>
+            <button onClick={loadThreads} className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 hover:text-[#0000FF]" aria-label={isSpanish ? "Actualizar mensajes" : "Refresh messages"}>
+              <RefreshCw className="w-4 h-4" />
+            </button>
+          </div>
         </div>
-        {error && <div role="alert" className="mb-3 rounded-lg bg-red-50 text-red-700 p-3 text-sm">{error}</div>}
-        <div className="grid grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)_320px] gap-3 items-start">
-          <aside className={`card overflow-hidden ${conversationVisible ? "hidden lg:block" : "block"}`}>
-            <div className="p-3 border-b border-slate-100 dark:border-slate-800 font-bold">{isSpanish ? "Conversaciones" : "Conversations"} ({threads.length})</div>
-            <div className="max-h-[72vh] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
-              {loading ? <p className="p-4 text-sm text-slate-500">Loading...</p> : threads.length === 0 ? <div className="p-5 text-center text-sm text-slate-500"><MessageSquare className="w-8 h-8 mx-auto mb-2 opacity-40" />{isSpanish ? "Aún no tienes conversaciones." : "No conversations yet."}</div> : threads.map(t => (
-                <button key={t.thread_id} onClick={() => openThread(t)} className={`w-full text-left p-3 hover:bg-slate-50 dark:hover:bg-slate-800 ${activeThread?.thread_id === t.thread_id ? "bg-sky-50 dark:bg-sky-950/40" : ""}`}>
-                  <div className="flex items-center gap-2">
-                    <div className="w-9 h-9 rounded-full overflow-hidden bg-slate-200 shrink-0">{(t.other_profile?.profile_photo || t.other_profile?.logo) && <SafeImage src={resolveImageUrl(t.other_profile.profile_photo || t.other_profile.logo)} alt="" className="w-full h-full object-cover" />}</div>
-                    <div className="min-w-0 flex-1"><div className="font-semibold text-sm text-slate-900 dark:text-white truncate">{t.other_profile?.company_name || t.other_profile?.name}</div><div className="text-xs text-slate-500 truncate">{t.subject}</div></div>
-                    {t.unread && <span className="w-2 h-2 rounded-full bg-sky-500 shrink-0" />}
-                  </div>
-                  <p className="text-xs text-slate-500 mt-2 truncate">{t.replies?.length ? t.replies[t.replies.length-1].body : t.body}</p>
-                </button>
-              ))}
+
+        {error && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 text-red-700 p-3 text-sm">{error}</div>}
+
+        <div className="grid grid-cols-1 lg:grid-cols-[300px_minmax(0,1fr)_310px] gap-4 items-stretch">
+          <aside className={\`rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden flex-col min-h-[68vh] \${conversationVisible ? "hidden lg:flex" : "flex"}\`}>
+            <div className="p-4 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="font-extrabold text-[#050A30] dark:text-white">{isSpanish ? "Bandeja de entrada" : "Inbox"}</h2>
+                <span className="text-xs text-slate-400">{unreadCount} {isSpanish ? "sin leer" : "unread"}</span>
+              </div>
+              <label className="flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2.5">
+                <Search className="w-4 h-4 text-slate-400" />
+                <input value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder={isSpanish ? "Buscar personas o mensajes" : "Search people or messages"} className="w-full min-w-0 bg-transparent outline-none text-sm text-slate-800 dark:text-white placeholder:text-slate-400" />
+              </label>
+              <div className="grid grid-cols-3 gap-1.5 mt-3 rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
+                {[
+                  { id: "all", label: isSpanish ? "Todos" : "All", count: threads.length },
+                  { id: "received", label: isSpanish ? "Te contactaron" : "Contacted you", count: contactedCount },
+                  { id: "unread", label: isSpanish ? "Sin leer" : "Unread", count: unreadCount },
+                ].map(option => (
+                  <button key={option.id} type="button" onClick={() => setFilter(option.id)} className={\`min-w-0 rounded-lg px-1.5 py-2 text-[11px] font-bold transition-colors \${filter === option.id ? "bg-white dark:bg-slate-700 text-[#0000FF] shadow-sm" : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"}\`}>
+                    <span className="block truncate">{option.label}</span><span className="block text-[10px] opacity-70">{option.count}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+              {loading ? (
+                <p className="p-5 text-sm text-slate-500">{isSpanish ? "Cargando mensajes..." : "Loading messages..."}</p>
+              ) : filteredThreads.length === 0 ? (
+                <div className="p-6 text-center">
+                  <MessageSquare className="w-9 h-9 mx-auto mb-2 text-slate-300" />
+                  <p className="font-semibold text-sm text-slate-700 dark:text-slate-200">{filter === "received" ? (isSpanish ? "Nadie te ha contactado todavía." : "No incoming conversations yet.") : (isSpanish ? "No hay conversaciones para mostrar." : "No conversations to show.")}</p>
+                  <p className="text-xs text-slate-400 mt-1">{isSpanish ? "Los mensajes y respuestas aparecerán aquí." : "Messages and replies will appear here."}</p>
+                </div>
+              ) : filteredThreads.map(thread => {
+                const latest = thread.replies?.length ? thread.replies[thread.replies.length - 1] : thread;
+                const otherName = thread.other_profile?.company_name || thread.other_profile?.name || (isSpanish ? "Miembro" : "Member");
+                const photo = thread.other_profile?.profile_photo || thread.other_profile?.logo;
+                const selected = activeThread?.thread_id === thread.thread_id;
+                const incoming = hasInboundMessage(thread);
+                return (
+                  <button key={thread.thread_id} type="button" onClick={() => openThread(thread)} className={\`w-full text-left p-3.5 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/70 \${selected ? "bg-[#EEF3FF] dark:bg-blue-950/40 border-l-[3px] border-[#0000FF]" : "border-l-[3px] border-transparent"}\`}>
+                    <div className="flex items-start gap-3">
+                      <div className="relative w-11 h-11 rounded-full overflow-hidden bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0">
+                        {photo ? <SafeImage src={resolveImageUrl(photo)} alt="" className="w-full h-full object-cover" /> : <UserRound className="w-5 h-5 text-slate-400" />}
+                        {thread.other_profile?.is_online && <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white dark:border-slate-900" />}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start gap-2">
+                          <span className="font-bold text-sm text-[#050A30] dark:text-white truncate flex-1">{otherName}</span>
+                          <time className="text-[10px] text-slate-400 whitespace-nowrap">{latest.created_at ? new Date(latest.created_at).toLocaleDateString(isSpanish ? "es-US" : "en-US", { month: "short", day: "numeric" }) : ""}</time>
+                        </div>
+                        <p className="text-xs text-slate-500 truncate mt-0.5">{thread.subject}</p>
+                        <div className="flex items-center gap-1.5 mt-1.5">
+                          {incoming && <span className="rounded-full bg-[#EAF0FF] text-[#0000FF] px-1.5 py-0.5 text-[9px] font-bold">{isSpanish ? "Te contactó" : "Contacted you"}</span>}
+                          {thread.unread && <span className="rounded-full bg-amber-100 text-amber-800 px-1.5 py-0.5 text-[9px] font-bold">{isSpanish ? "Nuevo" : "New"}</span>}
+                        </div>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 truncate">{latest.body}</p>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="p-3 border-t border-slate-100 dark:border-slate-800 text-[10px] leading-relaxed text-slate-400">
+              {isSpanish ? "Los mensajes se muestran después de desbloquear la conexión de trabajo requerida." : "Messaging stays available only for paid, job-specific connections."}
             </div>
           </aside>
 
-          <section className={`card min-h-[70vh] flex flex-col overflow-hidden ${conversationVisible ? "block" : "hidden lg:flex"}`}>
+          <section className={\`rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm min-h-[68vh] flex-col overflow-hidden \${conversationVisible ? "flex" : "hidden lg:flex"}\`}>
             {recipient ? (
               <>
-                <div className="p-3 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2">
-                  <button className="lg:hidden p-1" onClick={() => { setRecipient(null); navigate("/messages"); }}><ArrowLeft className="w-5 h-5" /></button>
-                  <div className="font-bold text-slate-900 dark:text-white flex-1">{isSpanish ? "Nuevo mensaje para" : "New message to"} {recipient.company_name || recipient.name}</div>
-                  <button onClick={() => setShowProfile(v => !v)} className="lg:hidden text-xs text-sky-600">{isSpanish ? "Ver perfil" : "View profile"}</button>
+                <div className="px-4 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center gap-3">
+                  <button className="lg:hidden p-1 text-slate-500" onClick={closeMobileConversation} aria-label={isSpanish ? "Volver a la bandeja" : "Back to inbox"}><ArrowLeft className="w-5 h-5" /></button>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[10px] uppercase tracking-wider font-bold text-slate-400">{isSpanish ? "Nuevo contacto" : "New contact"}</p>
+                    <div className="font-bold text-[#050A30] dark:text-white truncate">{recipient.company_name || recipient.name}</div>
+                  </div>
+                  <button onClick={() => setShowProfile(v => !v)} className="lg:hidden text-xs font-semibold text-[#0000FF]">{showProfile ? (isSpanish ? "Ocultar perfil" : "Hide profile") : (isSpanish ? "Ver perfil" : "View profile")}</button>
                 </div>
-                {showProfile && <div className="lg:hidden border-b border-slate-100 dark:border-slate-800 max-h-[45vh] overflow-y-auto"><ProfilePanel profile={profile} isSpanish={isSpanish} /></div>}
-                <form onSubmit={sendNew} className="p-4 flex-1 flex flex-col gap-3">
-                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">{isSpanish ? "Conexión de trabajo pagada" : "Paid job connection"}
-                    <select value={selectedJobId} onChange={e => setSelectedJobId(e.target.value)} required className="mt-1 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm">
-                      <option value="">{isSpanish ? "Selecciona un trabajo" : "Select a job"}</option>
-                      {eligibleJobs.map(job => <option key={job.id} value={job.id}>{job.title}</option>)}
-                    </select>
-                  </label>
-                  {eligibleJobs.length === 0 && <p className="text-xs text-amber-700 dark:text-amber-300">{isSpanish ? "Ambas partes deben completar el pago requerido para el mismo trabajo antes de enviar mensajes." : "Both participants must complete the required payment for the same job before messaging."}</p>}
-                  <input value={subject} onChange={e => setSubject(e.target.value)} maxLength={120} minLength={3} required placeholder={isSpanish ? "Asunto" : "Subject"} className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm" />
-                  <textarea value={draft} onChange={e => setDraft(e.target.value)} maxLength={4000} required rows={7} placeholder={isSpanish ? "Escribe tu mensaje..." : "Write your message..."} className="w-full flex-1 min-h-[180px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 text-sm resize-y" />
-                  <button disabled={sending || !selectedJobId || !draft.trim() || subject.trim().length < 3} className="self-end flex items-center gap-2 rounded-xl bg-[#0B1D36] text-white px-5 py-2.5 text-sm font-bold disabled:opacity-50"><Send className="w-4 h-4" />{sending ? "Sending..." : (isSpanish ? "Enviar" : "Send message")}</button>
-                </form>
+                {showProfile && <div className="lg:hidden border-b border-slate-100 dark:border-slate-800 max-h-[42vh] overflow-y-auto"><ProfilePanel profile={profile} isSpanish={isSpanish} /></div>}
+                {eligibleJobs.length === 0 ? (
+                  <div className="flex-1 flex items-center justify-center p-6 sm:p-10">
+                    <div className="max-w-lg rounded-2xl border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-900 p-6 text-center">
+                      <div className="w-12 h-12 mx-auto rounded-2xl bg-white dark:bg-slate-900 flex items-center justify-center mb-4"><LockKeyhole className="w-6 h-6 text-amber-600" /></div>
+                      <h2 className="font-extrabold text-lg text-[#050A30] dark:text-white">{isSpanish ? "Esta conversación está bloqueada" : "Messaging is locked for this job"}</h2>
+                      <p className="text-sm text-slate-600 dark:text-slate-300 mt-2">{isSpanish ? "Ambas partes deben completar los pagos requeridos desde su billetera para el mismo trabajo antes de enviar mensajes." : "Both people must complete the required wallet payments for the same job before messages can be sent."}</p>
+                      <p className="text-xs text-slate-500 mt-3">{isSpanish ? "Puedes revisar el perfil mientras tanto. El acceso se habilitará cuando la conexión de trabajo sea elegible." : "You can review this member’s profile while access is locked. Messaging unlocks when the same-job connection is eligible."}</p>
+                      <button type="button" onClick={closeMobileConversation} className="mt-5 rounded-xl bg-[#050A30] text-white px-4 py-2.5 text-sm font-bold hover:bg-[#0000FF]">{isSpanish ? "Volver a mensajes" : "Back to inbox"}</button>
+                    </div>
+                  </div>
+                ) : (
+                  <form onSubmit={sendNew} className="flex-1 flex flex-col gap-3 p-4">
+                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      {isSpanish ? "Conexión de trabajo pagada" : "Paid job connection"}
+                      <select value={selectedJobId} onChange={e => setSelectedJobId(e.target.value)} required className="mt-1 w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2.5 text-sm">
+                        <option value="">{isSpanish ? "Selecciona un trabajo" : "Select a job"}</option>
+                        {eligibleJobs.map(job => <option key={job.id} value={job.id}>{job.title}</option>)}
+                      </select>
+                    </label>
+                    <input value={subject} onChange={e => setSubject(e.target.value)} maxLength={120} minLength={3} required placeholder={isSpanish ? "Asunto" : "Subject"} className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2.5 text-sm" />
+                    <textarea value={draft} onChange={e => setDraft(e.target.value)} maxLength={4000} required rows={7} placeholder={isSpanish ? "Escribe tu mensaje..." : "Write your message..."} className="w-full flex-1 min-h-[180px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 p-3 text-sm resize-y" />
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-xs text-slate-400">{isSpanish ? "Los detalles de contacto privados siguen protegidos." : "Private contact details remain protected."}</span>
+                      <button disabled={sending || !selectedJobId || !draft.trim() || subject.trim().length < 3} className="inline-flex items-center gap-2 rounded-xl bg-[#0000FF] text-white px-5 py-2.5 text-sm font-bold hover:bg-[#050A30] disabled:opacity-50"><Send className="w-4 h-4" />{sending ? (isSpanish ? "Enviando..." : "Sending...") : (isSpanish ? "Enviar mensaje" : "Send message")}</button>
+                    </div>
+                  </form>
+                )}
               </>
             ) : activeThread ? (
               <>
-                <div className="p-3 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2">
-                  <button className="lg:hidden p-1" onClick={() => { setActiveThread(null); navigate("/messages"); }}><ArrowLeft className="w-5 h-5" /></button>
-                  <div className="min-w-0 flex-1"><div className="font-bold text-slate-900 dark:text-white truncate">{activeThread.other_profile?.company_name || activeThread.other_profile?.name}</div><div className="text-xs text-slate-500 truncate">{activeThread.subject}</div></div>
-                  <button onClick={() => setShowProfile(v => !v)} className="lg:hidden text-xs text-sky-600">{showProfile ? (isSpanish ? "Ocultar perfil" : "Hide profile") : (isSpanish ? "Ver perfil" : "View profile")}</button>
+                <div className="px-4 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center gap-3">
+                  <button className="lg:hidden p-1 text-slate-500" onClick={closeMobileConversation} aria-label={isSpanish ? "Volver a la bandeja" : "Back to inbox"}><ArrowLeft className="w-5 h-5" /></button>
+                  <div className="relative w-10 h-10 rounded-full overflow-hidden bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0">
+                    {(profile?.profile_photo || profile?.logo) ? <SafeImage src={resolveImageUrl(profile.profile_photo || profile.logo)} alt="" className="w-full h-full object-cover" /> : <UserRound className="w-5 h-5 text-slate-400" />}
+                    {profile?.is_online && <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white dark:border-slate-900" />}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-bold text-[#050A30] dark:text-white truncate">{profile?.company_name || profile?.name}</div>
+                    <div className="text-xs text-slate-500 truncate">{activeThread.subject} · {profile?.is_online ? (isSpanish ? "En línea" : "Online now") : (isSpanish ? "Desconectado" : "Offline")}</div>
+                  </div>
+                  <button onClick={() => setShowProfile(v => !v)} className="text-xs font-semibold text-[#0000FF]">{showProfile ? (isSpanish ? "Ocultar perfil" : "Hide profile") : (isSpanish ? "Ver perfil" : "View profile")}</button>
                 </div>
-                {showProfile && <div className="lg:hidden border-b border-slate-100 dark:border-slate-800 max-h-[45vh] overflow-y-auto"><ProfilePanel profile={profile} isSpanish={isSpanish} /></div>}
-                <div className="flex-1 min-h-[40vh] max-h-[58vh] overflow-y-auto p-3 sm:p-4 space-y-3">
-                  {timeline.map((m,i) => <div key={m.id || i} className={`max-w-[88%] rounded-2xl p-3 ${m.sender_id === user.id ? "ml-auto bg-[#0B1D36] text-white" : "mr-auto bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100"}`}><div className="text-[10px] opacity-70 mb-1">{m.sender_name} · {m.created_at ? new Date(m.created_at).toLocaleString() : ""}</div><p className="text-sm whitespace-pre-wrap break-words">{m.body}</p></div>)}
-                  {loadingThread && <div className="text-xs text-slate-500">Loading...</div>}
+                {showProfile && <div className="lg:hidden border-b border-slate-100 dark:border-slate-800 max-h-[42vh] overflow-y-auto"><ProfilePanel profile={profile} isSpanish={isSpanish} /></div>}
+                <div className="flex-1 min-h-[40vh] max-h-[58vh] overflow-y-auto bg-[#FAFBFE] dark:bg-slate-950/60 p-4 sm:p-6 space-y-4">
+                  {timeline.map((message, index) => {
+                    const mine = message.sender_id === user.id;
+                    return (
+                      <div key={message.id || index} className={\`flex \${mine ? "justify-end" : "justify-start"}\`}>
+                        <div className={\`max-w-[88%] sm:max-w-[78%] rounded-2xl px-4 py-3 shadow-sm \${mine ? "rounded-br-md bg-[#0000FF] text-white" : "rounded-bl-md bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 text-slate-800 dark:text-slate-100"}\`}>
+                          <div className={\`flex items-center gap-2 text-[10px] mb-1.5 \${mine ? "text-blue-100" : "text-slate-400"}\`}>
+                            <span className="font-semibold">{mine ? (isSpanish ? "Tú" : "You") : message.sender_name}</span>
+                            <time>{message.created_at ? new Date(message.created_at).toLocaleString(isSpanish ? "es-US" : "en-US", { dateStyle: "medium", timeStyle: "short" }) : ""}</time>
+                          </div>
+                          <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">{message.body}</p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {loadingThread && <div className="text-xs text-slate-500 text-center" role="status">{isSpanish ? "Cargando conversación..." : "Loading conversation..."}</div>}
                 </div>
-                <form onSubmit={sendReply} className="p-3 border-t border-slate-100 dark:border-slate-800 flex items-end gap-2">
-                  <textarea value={draft} onChange={e => setDraft(e.target.value)} rows={2} maxLength={4000} placeholder={isSpanish ? "Escribe una respuesta..." : "Type a reply..."} className="flex-1 resize-y rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 text-sm" />
-                  <button disabled={sending || !draft.trim()} className="rounded-xl bg-[#E9FF00] text-[#0B1D36] p-3 disabled:opacity-50" aria-label={isSpanish ? "Enviar respuesta" : "Send reply"}><Send className="w-5 h-5" /></button>
+                <form onSubmit={sendReply} className="p-3 sm:p-4 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-end gap-2">
+                  <textarea value={draft} onChange={e => setDraft(e.target.value)} rows={2} maxLength={4000} placeholder={isSpanish ? "Escribe una respuesta..." : "Type a reply..."} aria-label={isSpanish ? "Mensaje de respuesta" : "Reply message"} className="flex-1 min-w-0 resize-y rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#7EC8E3]" />
+                  <button disabled={sending || !draft.trim()} className="rounded-xl bg-[#0000FF] text-white p-3 hover:bg-[#050A30] disabled:opacity-50" aria-label={isSpanish ? "Enviar respuesta" : "Send reply"}><Send className="w-5 h-5" /></button>
                 </form>
               </>
-            ) : <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-500"><MessageSquare className="w-12 h-12 mb-3 opacity-30" /><p className="font-semibold">{isSpanish ? "Selecciona una conversación" : "Select a conversation"}</p><p className="text-sm mt-1">{isSpanish ? "Tus mensajes y respuestas aparecerán aquí." : "Your messages and replies will appear here."}</p></div>}
+            ) : (
+              <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-500">
+                <div className="w-16 h-16 rounded-2xl bg-[#EEF3FF] dark:bg-blue-950 flex items-center justify-center mb-4"><MessageSquare className="w-8 h-8 text-[#0000FF]" /></div>
+                <p className="font-bold text-[#050A30] dark:text-white">{isSpanish ? "Selecciona una conversación" : "Choose a conversation"}</p>
+                <p className="text-sm mt-1 max-w-sm">{isSpanish ? "Selecciona a alguien que te haya contactado en la lista para abrir el historial." : "Select someone who has contacted you from the inbox to open the conversation."}</p>
+              </div>
+            )}
           </section>
 
-          <aside className="card hidden lg:block max-h-[78vh] overflow-y-auto">
-            <div className="p-3 border-b border-slate-100 dark:border-slate-800 font-bold text-sm">{isSpanish ? "Perfil" : "Profile"}</div>
+          <aside className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm hidden lg:block max-h-[78vh] overflow-y-auto">
+            <div className="px-4 py-3.5 border-b border-slate-100 dark:border-slate-800">
+              <h2 className="font-extrabold text-sm text-[#050A30] dark:text-white">{isSpanish ? "Perfil del contacto" : "Contact profile"}</h2>
+              <p className="text-xs text-slate-400 mt-0.5">{isSpanish ? "Detalles del miembro" : "Member details"}</p>
+            </div>
             <ProfilePanel profile={profile} isSpanish={isSpanish} />
           </aside>
         </div>
