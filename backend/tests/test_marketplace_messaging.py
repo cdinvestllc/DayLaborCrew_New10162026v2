@@ -191,3 +191,21 @@ def test_hidden_location_is_not_exposed_in_marketplace_profile(monkeypatch):
     assert result["location"] == {"city": "", "state": ""}
     assert "lat" not in result["location"]
     assert "lng" not in result["location"]
+
+def test_public_rating_breakdown_counts_only_visible_valid_ratings(monkeypatch):
+    from utils import profile_view
+
+    class Cursor:
+        async def to_list(self, limit):
+            return [{"stars": 5}, {"stars": 5}, {"stars": 4}, {"stars": 0}, {"stars": "bad"}]
+
+    class Ratings:
+        def find(self, query, projection):
+            assert query["hidden"] == {"$ne": True}
+            return Cursor()
+
+    monkeypatch.setattr(profile_view, "db", types.SimpleNamespace(ratings=Ratings()))
+    result = asyncio.run(profile_view.rating_breakdown("worker-1"))
+    assert result["total"] == 3
+    assert result["counts"] == {"1": 0, "2": 0, "3": 0, "4": 1, "5": 2}
+    assert result["percentages"]["5"] == 67
