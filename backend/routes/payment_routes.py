@@ -898,7 +898,7 @@ async def get_verified_fee():
     settings = settings or {}
     return {"fee": float(settings.get("verified_contractor_fee", DEFAULT_VERIFIED_FEE)),
             "worker_fee": float(settings.get("verified_worker_fee", 19.99)),
-            "sales_enabled": (os.environ.get("VERIFIED_BADGE_SALES_ENABLED", "false").lower() == "true" and os.environ.get("VERIFIED_BADGE_IDENTITY_REVIEW_ENABLED", "false").lower() == "true")}
+            "sales_enabled": (bool(STRIPE_API_KEY) and os.environ.get("VERIFIED_BADGE_SALES_ENABLED", "false").lower() == "true" and os.environ.get("VERIFIED_BADGE_IDENTITY_REVIEW_ENABLED", "false").lower() == "true")}
 
 
 # ─── Contact Unlock ($2.99, Stripe) ──────────────────────────────────────────
