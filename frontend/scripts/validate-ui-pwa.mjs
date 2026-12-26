@@ -36,7 +36,9 @@ const manifest = JSON.parse(read("public/manifest.json"));
 const proManifest = JSON.parse(read("public/manifest-pro.json"));
 const clientManifest = JSON.parse(read("public/manifest-client.json"));
 const packageConfig = JSON.parse(read("package.json"));
-const maplibreLock = JSON.parse(read("package-lock.json")).packages?.["node_modules/maplibre-gl"];
+const lockPackages = JSON.parse(read("package-lock.json")).packages || {};
+const maplibreLock = lockPackages["node_modules/maplibre-gl"];
+const maplibreLeafletLock = lockPackages["node_modules/@maplibre/maplibre-gl-leaflet"];
 
 check("Theme provider wraps application", /<ThemeProvider>[\s\S]*<LanguageProvider>[\s\S]*<AuthProvider>/.test(app));
 check("Public landing route exists", /path="\/"[\s\S]*LandingPage/.test(app));
@@ -47,7 +49,7 @@ check("Page routes are lazy-loaded behind a shared loading boundary", app.includ
 check("Map styles load with their components instead of the global entry", !read("src/index.jsx").includes("maplibre-gl/dist/maplibre-gl.css") && !read("src/index.jsx").includes("leaflet/dist/leaflet.css") && maplibreEngine.includes('import "maplibre-gl/dist/maplibre-gl.css"') && read("src/components/JobMap.jsx").includes('import "leaflet/dist/leaflet.css"'));
 check("Crew dashboard uses shared navigation, translations, and map component", /<Navbar/.test(crew) && /useLanguage/.test(crew) && /MapComponent/.test(crew));
 check("Contractor dashboard uses shared navigation and map component", /<Navbar/.test(contractor) && /MapComponent/.test(contractor));
-check("Map component uses OpenFreeMap for MapLibre and the exact compliant OSM fallback URL", mapComponent.includes("https://tiles.openfreemap.org/styles/positron") && mapComponent.includes("https://tile.openstreetmap.org/{z}/{x}/{y}.png") && !mapComponent.includes("{s}.tile.openstreetmap.org") && /openstreetmap\.org\/copyright/.test(mapComponent));
+check("MapLibre and Leaflet fallback both use OpenFreeMap vector tiles, not the blocked OSM raster host", mapComponent.includes("https://tiles.openfreemap.org/styles/positron") && mapComponent.includes('import("@maplibre/maplibre-gl-leaflet")') && mapComponent.includes("maplibreGL({") && mapComponent.includes("vectorLayer.addTo(map)") && !mapComponent.includes("tile.openstreetmap.org") && packageConfig.dependencies?.["@maplibre/maplibre-gl-leaflet"] === "^0.1.4" && maplibreLeafletLock?.version === "0.1.4");
 check("Locked MapLibre v5 uses its packaged worker without the v6-only worker import", maplibreLock?.version?.startsWith("5.") && packageConfig.dependencies?.["maplibre-gl"] === "^5.3.0" && !maplibreEngine.includes("maplibre-gl-worker.mjs") && !maplibreEngine.includes("setWorkerUrl"));
 check("MapLibre JavaScript and CSS load only when the map nears the viewport", mapComponent.includes('import("./maps/maplibreEngine")') && maplibreEngine.includes('from "maplibre-gl"') && maplibreEngine.includes('import "maplibre-gl/dist/maplibre-gl.css"') && mapComponent.includes("new IntersectionObserver") && mapComponent.includes('rootMargin: "160px 0px"') && mapComponent.includes('typeof IntersectionObserver === "undefined"'));
 check("Admin dashboard retains shared navigation, bilingual labels, and UI fallback setting", /<Navbar/.test(admin) && /useLanguage/.test(admin) && /translate\(t.label\)/.test(admin) && /admin-ui-style-setting/.test(admin) && /uiStyle === "classic"/.test(admin));
