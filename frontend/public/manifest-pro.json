@@ -7,8 +7,8 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "theme_color": "#0B1D36",
-  "background_color": "#0B1D36",
+  "theme_color": "#050A30",
+  "background_color": "#050A30",
   "categories": ["business", "productivity"],
   "icons": [
     { "src": "/daylaborcrew-mark.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
