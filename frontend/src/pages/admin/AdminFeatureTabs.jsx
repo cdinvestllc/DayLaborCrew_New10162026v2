@@ -1450,10 +1450,11 @@ function VerifiedContractorsAdminSection() {
   };
 
   const reviewWorker = async (worker, approve) => {
-    const note = approve ? "Account and profile review completed." : window.prompt("Reason for rejection (a refund is required):", "") || "";
+    const note = approve ? "Identity/contact and profile review completed by admin." : window.prompt("Reason for rejection (a refund is required):", "") || "";
+    if (approve && !window.confirm("Confirm that you checked the applicant identity evidence, verified reachable contact details, reviewed profile completeness and work examples, and checked for policy or safety concerns. Payment alone is not a qualification.")) return;
     if (!approve && !window.confirm("Reject this application? A refund must be processed separately through the payment provider.")) return;
     try {
-      await axios.put(`${API}/admin/verified-workers/${worker.id}`, { is_verified_worker: approve, review_note: note });
+      await axios.put(`${API}/admin/verified-workers/${worker.id}`, { is_verified_worker: approve, review_note: note, review_attestation: approve });
       setWorkerApplications(items => items.filter(item => item.id !== worker.id));
       toast.success(approve ? "Worker Verified Badge approved." : "Application rejected. Remember to process the refund.");
     } catch (e) { toast.error(e?.response?.data?.detail || "Could not update verification"); }
