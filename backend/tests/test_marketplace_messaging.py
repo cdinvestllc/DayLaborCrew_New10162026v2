@@ -298,11 +298,9 @@ def test_message_alert_preference_does_not_disable_inbox_conversation(monkeypatc
     assert notifications.docs == []
 
 
-def test_message_alerts_default_to_enabled_for_existing_users():
-    from routes.conversation_routes import _marketplace_message_notifications_enabled
+def test_message_alerts_default_to_enabled_for_existing_users(monkeypatch):
+    from routes import conversation_routes as routes
 
     users = FakeCollection([{"id": "worker-1", "role": "crew"}])
-    monkeypatch = types.SimpleNamespace()
-    from routes import conversation_routes as routes
-    routes.db = types.SimpleNamespace(users=users)
-    assert asyncio.run(_marketplace_message_notifications_enabled("worker-1")) is True
+    monkeypatch.setattr(routes, "db", types.SimpleNamespace(users=users))
+    assert asyncio.run(routes._marketplace_message_notifications_enabled("worker-1")) is True
