@@ -829,6 +829,59 @@ async def send_message(data: MessageCreate, request: Request, admin: dict = Depe
     return {"message": "Message sent", "thread_id": thread_id}
 
 
+@router.post("/messages/send-audience")
+async def send_admin_audience_message(request: Request, admin: dict = Depends(require_admin)):
+    """Send an auditable in-app message to selected users or all active marketplace users."""
+    body = await request.json()
+    mode = body.get("mode")
+    subject = str(body.get("subject", "")).strip()
+    message_body = str(body.get("body", "")).strip()
+    if mode not in ("selected", "all"):
+        raise HTTPException(status_code=400, detail="Audience must be selected or all")
+    if not subject or len(subject) > 160 or not message_body or len(message_body) > 5000:
+        raise HTTPException(status_code=400, detail="A subject and message are required (maximum 160 and 5,000 characters)")
+    if mode == "selected":
+        ids = list(dict.fromkeys(str(x) for x in (body.get("recipient_ids") or []) if x))
+        if not ids or len(ids) > 5000:
+            raise HTTPException(status_code=400, detail="Select between 1 and 5,000 recipients")
+        query = {"id": {"$in": ids}, "is_active": True, "role": {"$in": ["crew", "contractor"]}}
+    else:
+        query = {"is_active": True, "role": {"$in": ["crew", "contractor"]}}
+    recipients = await db.users.find(query, {"_id": 0, "id": 1, "name": 1, "username": 1}).limit(5001).to_list(5001)
+    if not recipients:
+        raise HTTPException(status_code=404, detail="No eligible recipients found")
+    if len(recipients) > 5000:
+        raise HTTPException(status_code=413, detail="Audience exceeds the 5,000 recipient safety limit")
+    expected = body.get("confirmed_recipient_count")
+    if expected != len(recipients):
+        raise HTTPException(status_code=409, detail="Recipient count changed. Review the audience count and confirm again.")
+    now = datetime.now(timezone.utc).isoformat()
+    messages = []
+    notifications = []
+    for recipient in recipients:
+        thread_id = str(uuid.uuid4())
+        messages.append({
+            "id": str(uuid.uuid4()), "thread_id": thread_id,
+            "sender_id": admin["id"], "sender_name": admin.get("name", "Admin"),
+            "sender_role": admin.get("role", "admin"), "recipient_id": recipient["id"],
+            "recipient_name": recipient.get("username") or recipient.get("name") or "User",
+            "subject": subject, "body": message_body, "read": False,
+            "created_at": now, "replies": [], "audience_message": True
+        })
+        notifications.append({
+            "id": str(uuid.uuid4()), "user_id": recipient["id"], "type": "admin_message",
+            "title": f"Message from DayLaborCrew: {subject}",
+            "message": message_body[:100] + ("..." if len(message_body) > 100 else ""),
+            "thread_id": thread_id, "read": False, "created_at": now
+        })
+    await db.messages.insert_many(messages, ordered=False)
+    if notifications:
+        await db.notifications.insert_many(notifications, ordered=False)
+    await log_activity(request, admin, "send_admin_audience_message", target_type="user_group",
+                       details=f"Mode: {mode}; recipients: {len(recipients)}; subject: {subject}")
+    return {"message": "Administrator message sent", "mode": mode, "recipient_count": len(recipients)}
+
+
 @router.get("/messages")
 async def get_admin_messages(admin: dict = Depends(require_admin)):
     """Get all messages sent/received by admin."""
