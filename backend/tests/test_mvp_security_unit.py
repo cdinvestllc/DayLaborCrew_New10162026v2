@@ -154,3 +154,27 @@ def test_pyjwt_session_tokens_round_trip_and_require_claims():
     incomplete.pop("jti")
     incomplete_token = jwt.encode(incomplete, auth.SECRET_KEY, algorithm=auth.ALGORITHM)
     assert auth.decode_token(incomplete_token) is None
+
+
+def test_job_task_type_is_optional_backward_compatible_and_validated():
+    from pydantic import ValidationError
+    from models import JobCreate
+
+    base = {
+        "title": "Garage cleanout help",
+        "description": "Help move boxes and clear out a residential garage.",
+        "trade": "general labor",
+        "crew_needed": 1,
+        "start_time": "2026-12-26T09:00",
+        "pay_rate": 20,
+        "address": "123 Example Street, Atlanta, GA",
+    }
+    assert JobCreate(**base).task_type == "short_shift"
+    for task_type in ("one_time_task", "short_shift", "temporary_crew_assistance"):
+        assert JobCreate(**base, task_type=task_type).task_type == task_type
+    try:
+        JobCreate(**base, task_type="unrecognized")
+    except ValidationError:
+        pass
+    else:
+        raise AssertionError("Unsupported task type must be rejected")
