@@ -135,3 +135,22 @@ async def reputation(user: dict) -> dict:
         "response_time": None,
         "badges": badges,
     }
+
+
+async def rating_breakdown(user_id: str) -> dict:
+    """Return a public 1–5 star distribution using visible ratings only."""
+    docs = await db.ratings.find(
+        {"rated_id": user_id, "hidden": {"$ne": True}},
+        {"_id": 0, "stars": 1},
+    ).to_list(5000)
+    counts = {str(star): 0 for star in range(1, 6)}
+    for doc in docs:
+        try:
+            stars = int(doc.get("stars"))
+            if 1 <= stars <= 5:
+                counts[str(stars)] += 1
+        except (TypeError, ValueError):
+            continue
+    total = sum(counts.values())
+    percentages = {star: round(count * 100 / total) if total else 0 for star, count in counts.items()}
+    return {"total": total, "counts": counts, "percentages": percentages}
