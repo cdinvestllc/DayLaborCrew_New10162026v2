@@ -54,6 +54,8 @@ async def _conversation_view(doc: dict, viewer: dict, include_profile: bool = Fa
     except Exception:
         item["other_profile"]["is_online"] = False
     item["unread"] = viewer["id"] not in doc.get("read_by", [])
+    messages = [doc, *(doc.get("replies") or [])]
+    item["has_inbound_message"] = any(message.get("sender_id") != viewer["id"] for message in messages)
     if include_profile:
         item["other_profile"]["reputation"] = await reputation(other)
         item["other_profile"]["rating_breakdown"] = await rating_breakdown(other_id)
@@ -193,8 +195,27 @@ async def list_conversations(current_user: dict = Depends(get_current_user)):
     for doc in docs:
         try:
             results.append(await _conversation_view(doc, current_user))
-        except HTTPException:
-            continue
+        except HTTPException as exc:
+            if exc.status_code != 402:
+                continue
+            other_id = doc.get("recipient_id") if doc.get("sender_id") == current_user["id"] else doc.get("sender_id")
+            other = await db.users.find_one(
+                {"id": other_id, "is_active": True}, {"_id": 0, "password_hash": 0}
+            )
+            if not other or not _profile_pair_allowed(current_user.get("role"), other.get("role")):
+                continue
+            messages = [doc, *(doc.get("replies") or [])]
+            results.append({
+                "id": doc.get("id"), "thread_id": doc.get("thread_id"),
+                "sender_id": doc.get("sender_id"), "sender_name": doc.get("sender_name"),
+                "subject": doc.get("subject", "Message"), "job_id": doc.get("job_id"),
+                "created_at": doc.get("created_at"), "updated_at": doc.get("updated_at"),
+                "status": doc.get("status"), "locked": True,
+                "unread": current_user["id"] not in doc.get("read_by", []),
+                "has_inbound_message": any(message.get("sender_id") != current_user["id"] for message in messages),
+                "other_profile": await build_user_view(other, current_user, include_coords=False),
+                "body": "", "replies": [],
+            })
     return results
 
 
