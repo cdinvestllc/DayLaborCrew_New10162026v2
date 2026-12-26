@@ -76,6 +76,8 @@ async def record_operation(db, actor: dict, operation: str, outcome: str,
     policy = ACTION_POLICIES.get(operation)
     if not policy:
         raise HTTPException(status_code=403, detail="Unregistered operation")
+    if actor.get("role") not in policy["roles"]:
+        raise HTTPException(status_code=403, detail="Insufficient permissions for this operation")
     event = {
         "id": str(uuid.uuid4()),
         "actor_id": actor.get("id"),
