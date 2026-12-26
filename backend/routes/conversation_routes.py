@@ -37,6 +37,11 @@ async def _conversation_view(doc: dict, viewer: dict, include_profile: bool = Fa
         raise HTTPException(status_code=404, detail="Conversation not found")
     item = {k: v for k, v in doc.items() if k != "_id"}
     item["other_profile"] = await build_user_view(other, viewer, include_coords=False)
+    try:
+        from routes.ws_routes import manager
+        item["other_profile"]["is_online"] = other_id in manager.connections
+    except Exception:
+        item["other_profile"]["is_online"] = False
     item["unread"] = viewer["id"] not in doc.get("read_by", [])
     if include_profile:
         item["other_profile"]["reputation"] = await reputation(other)
