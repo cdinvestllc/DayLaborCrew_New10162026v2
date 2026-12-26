@@ -14,7 +14,7 @@ import pytest
 import requests
 import websockets
 from dotenv import load_dotenv
-from jose import jwt
+import jwt  # PyJWT is declared in backend/requirements.txt
 from pymongo import MongoClient
 
 ROOT = Path(__file__).resolve().parents[1]
