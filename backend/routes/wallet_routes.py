@@ -1,5 +1,6 @@
 """Wallet read and worker application endpoints. No client-controlled credits."""
 import uuid
+import os
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
@@ -113,6 +114,137 @@ async def apply_to_job(
         "application_id": app["id"], "status": "submitted", "fee_cents": fee_cents,
         "job_id": job_id, "message": "Application submitted",
     }
+
+async def _profile_boost_config():
+    settings = await db.settings.find_one({}, {"_id": 0, "profile_boost_price_cents": 1, "profile_boost_duration_days": 1}) or {}
+    try:
+        env_price_cents = int(round(float(os.environ.get("PROFILE_BOOST_PRICE", "9.99")) * 100))
+    except (TypeError, ValueError):
+        env_price_cents = 999
+    try:
+        env_days = int(os.environ.get("PROFILE_BOOST_DURATION_DAYS", "7"))
+    except (TypeError, ValueError):
+        env_days = 7
+    price_cents = int(settings.get("profile_boost_price_cents") or env_price_cents)
+    duration_days = int(settings.get("profile_boost_duration_days") or env_days)
+    return max(100, min(price_cents, 50000)), max(1, min(duration_days, 30))
+
+
+@router.get("/profile-boost/options")
+async def get_profile_boost_options(user: dict = Depends(get_current_user)):
+    if user.get("role") != "crew":
+        raise HTTPException(status_code=403, detail="Profile boosts are available to Pro accounts.")
+    price_cents, duration_days = await _profile_boost_config()
+    expires_at = user.get("profile_boost_expires_at")
+    now = datetime.now(timezone.utc)
+    active = False
+    if expires_at:
+        try:
+            parsed = datetime.fromisoformat(str(expires_at).replace("Z", "+00:00"))
+            parsed = parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+            active = parsed > now
+        except (TypeError, ValueError):
+            active = False
+    return {
+        "price_cents": price_cents,
+        "duration_days": duration_days,
+        "balance_cents": await wallet_balance(user["id"]),
+        "is_active": active,
+        "expires_at": expires_at,
+    }
+
+
+@router.post("/profile-boost")
+async def boost_crew_profile(
+    idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=8, max_length=128),
+    user: dict = Depends(get_current_user),
+):
+    """Wallet-funded, retry-safe profile promotion. It never changes eligibility or match score."""
+    if user.get("role") != "crew":
+        raise HTTPException(status_code=403, detail="Only Pro accounts can boost a profile.")
+    price_cents, duration_days = await _profile_boost_config()
+    existing = await db.wallet_profile_boost_requests.find_one(
+        {"idempotency_key": idempotency_key}, {"_id": 0}
+    )
+    if existing and existing.get("user_id") != user["id"]:
+        raise HTTPException(status_code=409, detail="This profile boost request key is already in use.")
+    if existing and existing.get("status") == "complete":
+        fresh_user = await db.users.find_one({"id": user["id"]}, {"_id": 0, "profile_boost_expires_at": 1})
+        return {
+            "status": "active",
+            "expires_at": (fresh_user or {}).get("profile_boost_expires_at"),
+            "already_processed": True,
+            "fee_cents": existing.get("fee_cents", price_cents),
+        }
+    if not existing:
+        existing = {
+            "id": str(uuid.uuid4()), "user_id": user["id"],
+            "idempotency_key": idempotency_key, "fee_cents": price_cents,
+            "duration_days": duration_days, "status": "payment_pending",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        try:
+            await db.wallet_profile_boost_requests.insert_one(existing)
+        except DuplicateKeyError:
+            existing = await db.wallet_profile_boost_requests.find_one(
+                {"idempotency_key": idempotency_key}, {"_id": 0}
+            )
+            if not existing or existing.get("user_id") != user["id"]:
+                raise HTTPException(status_code=409, detail="Profile boost request is already being processed.")
+
+    fee_cents = int(existing.get("fee_cents", price_cents))
+    duration_days = int(existing.get("duration_days", duration_days))
+    try:
+        entry = await debit_wallet(
+            user["id"], fee_cents, purpose="profile_boost", reference_id=user["id"],
+            idempotency_key="profile-boost:" + idempotency_key,
+        )
+    except HTTPException as exc:
+        if exc.status_code == 402:
+            await db.wallet_profile_boost_requests.update_one(
+                {"id": existing["id"], "status": "payment_pending"},
+                {"$set": {"last_payment_error": "insufficient_funds", "updated_at": datetime.now(timezone.utc).isoformat()}},
+            )
+        raise
+
+    now = datetime.now(timezone.utc)
+    expires_at = existing.get("boost_expires_at")
+    if not expires_at:
+        current_user = await db.users.find_one(
+            {"id": user["id"]}, {"_id": 0, "profile_boost_expires_at": 1}
+        ) or {}
+        prior = current_user.get("profile_boost_expires_at")
+        try:
+            prior_dt = datetime.fromisoformat(str(prior).replace("Z", "+00:00")) if prior else now
+            prior_dt = prior_dt if prior_dt.tzinfo else prior_dt.replace(tzinfo=timezone.utc)
+        except (TypeError, ValueError):
+            prior_dt = now
+        expires_at = (max(now, prior_dt) + timedelta(days=duration_days)).isoformat()
+        await db.wallet_profile_boost_requests.update_one(
+            {"id": existing["id"], "status": "payment_pending"},
+            {"$set": {"boost_expires_at": expires_at, "payment_ledger_id": entry["id"]}},
+        )
+
+    await db.users.update_one(
+        {"id": user["id"]},
+        {"$max": {"profile_boost_expires_at": expires_at},
+         "$set": {"profile_boost_payment_ledger_id": entry["id"]}},
+    )
+    await db.wallet_profile_boost_requests.update_one(
+        {"id": existing["id"]},
+        {"$set": {"status": "complete", "payment_ledger_id": entry["id"],
+                  "boost_expires_at": expires_at, "completed_at": now.isoformat()}},
+    )
+    fresh_user = await db.users.find_one({"id": user["id"]}, {"_id": 0, "profile_boost_expires_at": 1})
+    return {
+        "status": "active",
+        "expires_at": (fresh_user or {}).get("profile_boost_expires_at", expires_at),
+        "fee_cents": fee_cents,
+        "duration_days": duration_days,
+        "wallet_balance_cents": await wallet_balance(user["id"]),
+        "message": "Your profile boost is active.",
+    }
+
 
 class WalletRefundRequest(BaseModel):
     reason: str = Field(..., min_length=5, max_length=300)
