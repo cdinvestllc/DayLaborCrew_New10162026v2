@@ -17,6 +17,7 @@ from utils.email_utils import send_welcome_email, send_password_reset_email
 from utils.service_catalog import ensure_service_catalog
 import os
 import logging
+from pymongo.errors import DuplicateKeyError
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -28,6 +29,273 @@ FAILED_WINDOW_SECONDS = 15 * 60
 LOCKOUT_SECONDS = 15 * 60
 RESET_TOKEN_TTL = timedelta(hours=1)
 OAUTH_SESSION_URL = "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data"
+
+FACEBOOK_APP_ID = os.environ.get("FACEBOOK_APP_ID", "").strip()
+FACEBOOK_APP_SECRET = os.environ.get("FACEBOOK_APP_SECRET", "").strip()
+FACEBOOK_GRAPH_API_VERSION = os.environ.get("FACEBOOK_GRAPH_API_VERSION", "v27.0").strip()
+
+
+async def fetch_facebook_profile(access_token: str, request: Request) -> dict:
+    """Validate a browser access token against this app before trusting Facebook identity data."""
+    if not FACEBOOK_APP_ID or not FACEBOOK_APP_SECRET:
+        raise HTTPException(status_code=503, detail="Facebook sign-in is not configured")
+    if not isinstance(access_token, str) or not 20 <= len(access_token) <= 4096:
+        raise HTTPException(status_code=400, detail="A valid Facebook access token is required")
+    if not FACEBOOK_GRAPH_API_VERSION.startswith("v") or not FACEBOOK_GRAPH_API_VERSION[1:].replace(".", "").isdigit():
+        raise HTTPException(status_code=503, detail="Facebook sign-in configuration is invalid")
+
+    base_url = f"https://graph.facebook.com/{FACEBOOK_GRAPH_API_VERSION}"
+    app_access_token = f"{FACEBOOK_APP_ID}|{FACEBOOK_APP_SECRET}"
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            debug_response = await client.get(
+                f"{base_url}/debug_token",
+                params={"input_token": access_token, "access_token": app_access_token},
+            )
+            if debug_response.status_code != 200:
+                log_security_event("facebook_token_rejected", request, upstream_status=debug_response.status_code)
+                raise HTTPException(status_code=401, detail="Facebook sign-in failed. Please try again.")
+            debug_payload = debug_response.json()
+            token_data = debug_payload.get("data") if isinstance(debug_payload, dict) else None
+            if not isinstance(token_data, dict):
+                raise HTTPException(status_code=401, detail="Facebook sign-in failed. Please try again.")
+            expires_at = int(token_data.get("expires_at") or 0)
+            if (
+                token_data.get("is_valid") is not True
+                or str(token_data.get("app_id") or "") != FACEBOOK_APP_ID
+                or token_data.get("type") != "USER"
+                or not token_data.get("user_id")
+                or (expires_at and expires_at <= int(time.time()))
+            ):
+                log_security_event("facebook_token_rejected", request, reason="invalid_or_wrong_app")
+                raise HTTPException(status_code=401, detail="Facebook sign-in token is invalid or expired.")
+
+            profile_response = await client.get(
+                f"{base_url}/me",
+                params={
+                    "fields": "id,name,email,picture.type(large)",
+                    "access_token": access_token,
+                },
+            )
+            if profile_response.status_code != 200:
+                log_security_event("facebook_profile_rejected", request, upstream_status=profile_response.status_code)
+                raise HTTPException(status_code=401, detail="Facebook could not verify this profile.")
+            profile = profile_response.json()
+    except HTTPException:
+        raise
+    except httpx.RequestError as exc:
+        logger.warning("Facebook token verification unavailable: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Facebook sign-in is temporarily unavailable. Try again.")
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=401, detail="Facebook sign-in failed. Please try again.")
+
+    facebook_user_id = str(profile.get("id") or "")
+    if not facebook_user_id or facebook_user_id != str(token_data.get("user_id")):
+        log_security_event("facebook_profile_rejected", request, reason="subject_mismatch")
+        raise HTTPException(status_code=401, detail="Facebook sign-in could not verify the account.")
+    email = profile.get("email")
+    if not isinstance(email, str) or "@" not in email:
+        raise HTTPException(
+            status_code=400,
+            detail="Facebook did not share an email address. Allow the email permission or sign up with email.",
+        )
+    picture = ((profile.get("picture") or {}).get("data") or {}).get("url")
+    return {
+        "facebook_user_id": facebook_user_id,
+        "email": email.strip().lower(),
+        "name": str(profile.get("name") or email.split("@")[0])[:120],
+        "picture": picture if isinstance(picture, str) and picture.startswith("https://") else None,
+    }
+
+
+def _facebook_public_user(user: dict, request: Request) -> dict:
+    if user.get("role") not in PUBLIC_ROLES:
+        log_security_event("facebook_privileged_blocked", request, user=user.get("id"))
+        raise HTTPException(status_code=403, detail="Admin accounts must sign in with their administrator credentials")
+    if not user.get("is_active", True):
+        log_security_event("login_suspended", request, user=user.get("id"), provider="facebook")
+        raise HTTPException(status_code=403, detail="Account suspended. Contact support.")
+    return user
+
+
+@router.post("/facebook/callback")
+@limiter.limit("10/minute")
+async def facebook_oauth_callback(request: Request, response: Response):
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="Facebook sign-in details are required")
+
+    profile = await fetch_facebook_profile(body.get("access_token"), request)
+    facebook_user_id = profile["facebook_user_id"]
+    user = await db.users.find_one({"facebook_user_id": facebook_user_id}, {"_id": 0})
+    if user:
+        user = _facebook_public_user(user, request)
+        if profile.get("picture") and not (user.get("profile_photo") or user.get("logo")):
+            await db.users.update_one(
+                {"id": user["id"]}, {"$set": {"profile_photo": profile["picture"]}}
+            )
+            user["profile_photo"] = profile["picture"]
+        if user.get("role") in PUBLIC_ROLES and not user.get("service_ids"):
+            await db.users.update_one(
+                {"id": user["id"]}, {"$set": {"service_selection_required": True}}
+            )
+            user["service_selection_required"] = True
+        log_security_event("login_success", request, user=user["id"], role=user["role"], provider="facebook")
+        token = issue_session(response, user)
+        return session_body(token, user)
+
+    # Never silently merge identities just because two providers report the same email.
+    existing_email = await db.users.find_one({"email": profile["email"]}, {"_id": 0, "id": 1})
+    if existing_email:
+        raise HTTPException(
+            status_code=409,
+            detail="An account already uses this email. Sign in with that account first, then connect Facebook from App Settings.",
+        )
+
+    if body.get("mode") != "register":
+        raise HTTPException(
+            status_code=404,
+            detail="No DayLaborCrew account is connected to this Facebook profile. Choose Sign Up to create one.",
+        )
+    role = body.get("role")
+    if role not in PUBLIC_ROLES:
+        raise HTTPException(status_code=400, detail="Choose a worker or client account type.")
+    if body.get("agreed_to_terms") is not True:
+        raise HTTPException(status_code=400, detail="You must agree to the Terms and Conditions to register.")
+    requested_service_ids = body.get("service_ids")
+    if not isinstance(requested_service_ids, list) or not requested_service_ids or len(requested_service_ids) > 50:
+        raise HTTPException(status_code=400, detail="Choose at least one service from the Service Catalog.")
+    if any(not isinstance(service_id, str) for service_id in requested_service_ids):
+        raise HTTPException(status_code=400, detail="Invalid Service Catalog selection.")
+
+    await ensure_service_catalog()
+    requested_service_ids = list(dict.fromkeys(requested_service_ids))
+    service_docs = await db.service_catalog.find(
+        {"id": {"$in": requested_service_ids}, "is_active": True}, {"_id": 0}
+    ).to_list(100)
+    services_by_id = {item["id"]: item for item in service_docs}
+    if len(services_by_id) != len(requested_service_ids):
+        raise HTTPException(status_code=400, detail="One or more selected services are unavailable. Refresh the Service Catalog and try again.")
+    selected_services = [services_by_id[service_id] for service_id in requested_service_ids]
+    primary_service_id = body.get("primary_service_id")
+    if primary_service_id not in requested_service_ids:
+        primary_service_id = requested_service_ids[0]
+    primary_service_name = services_by_id[primary_service_id]["name"]
+
+    trial_days = int(os.environ.get("TRIAL_DAYS", 30))
+    if role == "contractor":
+        trial_days = int(os.environ.get("CONTRACTOR_TRIAL_DAYS", 14))
+    now_dt = datetime.now(timezone.utc)
+    now = now_dt.isoformat()
+    user = {
+        "id": str(uuid.uuid4()),
+        "email": profile["email"],
+        "password_hash": None,
+        "role": role,
+        "name": profile["name"],
+        "phone": str(body.get("phone") or "")[:40] or None,
+        "is_active": True,
+        "is_verified": False,
+        "agreed_to_terms": True,
+        "created_at": now,
+        "trial_start_date": now,
+        "trial_end_date": trial_end(trial_days),
+        "trial_type": role,
+        "subscription_status": "trial",
+        "subscription_plan": None,
+        "subscription_end": None,
+        "points": 50,
+        "referral_code": await unique_referral_code(),
+        "referred_by": None,
+        "bio": "",
+        "trade": primary_service_name,
+        "skills": [item["name"] for item in selected_services],
+        "service_ids": requested_service_ids,
+        "primary_service_id": primary_service_id,
+        "service_selection_required": False,
+        "profile_photo": profile.get("picture"),
+        "availability": True,
+        "transportation": None,
+        "location": None,
+        "rating": 0.0,
+        "rating_count": 0,
+        "jobs_completed": 0,
+        "company_name": str(body.get("company_name") or "")[:120] if role == "contractor" else "",
+        "logo": None,
+        "hide_location": False,
+        "favorite_crew": [],
+        "auth_provider": "facebook",
+        "facebook_user_id": facebook_user_id,
+        "token_version": 0,
+    }
+
+    referral_code = str(body.get("referral_code_used") or "").strip().upper()
+    if referral_code:
+        referrer = await db.users.find_one({"referral_code": referral_code, "is_active": True})
+        if referrer and referrer.get("email") != user["email"]:
+            user["referred_by"] = referrer["id"]
+            await db.users.update_one({"id": referrer["id"]}, {"$inc": {"points": 100}})
+            await db.referrals.insert_one({
+                "id": str(uuid.uuid4()), "referrer_id": referrer["id"],
+                "referred_id": user["id"], "points_awarded": 100, "created_at": now,
+            })
+
+    try:
+        await db.users.insert_one(user)
+    except DuplicateKeyError:
+        existing_identity = await db.users.find_one({"facebook_user_id": facebook_user_id}, {"_id": 0})
+        if not existing_identity:
+            raise HTTPException(
+                status_code=409,
+                detail="An account already uses this email. Sign in with that account first, then connect Facebook from App Settings.",
+            )
+        user = _facebook_public_user(existing_identity, request)
+    else:
+        log_security_event("register", request, user=user["id"], role=user["role"], provider="facebook")
+        try:
+            await send_welcome_email(user["name"], user["email"], role)
+        except Exception:
+            logger.exception("Facebook signup welcome email failed")
+
+    log_security_event("login_success", request, user=user["id"], role=user["role"], provider="facebook")
+    token = issue_session(response, user)
+    return session_body(token, user)
+
+
+@router.post("/facebook/link")
+@limiter.limit("10/minute")
+async def facebook_link(request: Request, current_user: dict = Depends(get_current_user)):
+    if current_user.get("role") not in PUBLIC_ROLES:
+        raise HTTPException(status_code=403, detail="Only worker and client accounts can connect Facebook.")
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    profile = await fetch_facebook_profile((body or {}).get("access_token") if isinstance(body, dict) else None, request)
+    if profile["email"].lower() != str(current_user.get("email") or "").lower():
+        raise HTTPException(status_code=409, detail="The Facebook email must match the email on your DayLaborCrew account.")
+    owner = await db.users.find_one(
+        {"facebook_user_id": profile["facebook_user_id"]}, {"_id": 0, "id": 1}
+    )
+    if owner and owner["id"] != current_user["id"]:
+        raise HTTPException(status_code=409, detail="This Facebook account is already connected to another DayLaborCrew account.")
+    try:
+        await db.users.update_one(
+            {"id": current_user["id"]},
+            {"$set": {"facebook_user_id": profile["facebook_user_id"]}},
+        )
+    except DuplicateKeyError:
+        raise HTTPException(status_code=409, detail="This Facebook account is already connected to another DayLaborCrew account.")
+    log_security_event("oauth_link", request, user=current_user["id"], provider="facebook")
+    return {"connected": True}
+
+
+@router.get("/identities")
+async def get_auth_identity_status(current_user: dict = Depends(get_current_user)):
+    return {"facebook_connected": bool(current_user.get("facebook_user_id"))}
 
 
 def generate_referral_code(length: int = 8) -> str:
