@@ -299,6 +299,7 @@ async def google_oauth_callback(request: Request, response: Response):
         raise HTTPException(status_code=400, detail="session_id required")
 
     oauth_data = await fetch_oauth_profile(session_id, request)
+    await ensure_service_catalog()
     email = oauth_data["email"].strip().lower()
     name = str(oauth_data.get("name") or email.split("@")[0])[:120]
     picture = oauth_data.get("picture") if isinstance(oauth_data.get("picture"), str) else ""
@@ -329,6 +330,9 @@ async def google_oauth_callback(request: Request, response: Response):
             "bio": "",
             "trade": "",
             "skills": [],
+            "service_ids": [],
+            "primary_service_id": None,
+            "service_selection_required": True,
             "profile_photo": picture,
             "availability": True,
             "transportation": None,
@@ -356,6 +360,12 @@ async def google_oauth_callback(request: Request, response: Response):
         if picture and not user.get("profile_photo"):
             await db.users.update_one({"id": user["id"]}, {"$set": {"profile_photo": picture}})
             user["profile_photo"] = picture
+        if user.get("role") in PUBLIC_ROLES and not user.get("service_ids"):
+            await db.users.update_one(
+                {"id": user["id"]},
+                {"$set": {"service_selection_required": True}},
+            )
+            user["service_selection_required"] = True
 
     log_security_event("login_success", request, user=user["id"], role=user["role"], provider="google")
     token = issue_session(response, user)
