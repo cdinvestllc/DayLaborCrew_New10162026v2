@@ -161,7 +161,8 @@ async def geocode_search(request: Request, q: str = Query(..., min_length=3, max
 
 @router.get("/crew")
 async def search_crew(
-    trade: Optional[str] = None,
+    trade: Optional[str] = None,  # Legacy compatibility
+    service_id: Optional[str] = None,
     name: Optional[str] = None,
     lat: Optional[float] = None,
     lng: Optional[float] = None,
@@ -173,8 +174,13 @@ async def search_crew(
         raise HTTPException(status_code=403, detail="Only contractors can search crew")
     import re
     query = {"role": "crew", "is_active": True}
-    if trade:
-        query["trade"] = {"$regex": re.escape(trade), "$options": "i"}
+    if service_id:
+        query["service_ids"] = service_id
+    elif trade:
+        query["$or"] = [
+            {"trade": {"$regex": re.escape(trade), "$options": "i"}},
+            {"skills": {"$regex": re.escape(trade), "$options": "i"}},
+        ]
     if name:
         query["name"] = {"$regex": re.escape(name), "$options": "i"}
     if available_only:
