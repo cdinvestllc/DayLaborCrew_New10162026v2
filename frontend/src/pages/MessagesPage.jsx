@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import axios from "axios";
 import { ArrowLeft, Send, MessageSquare, UserRound, MapPin, Star, Briefcase, ShieldCheck, Images, RefreshCw, Globe, Users, Clock, Truck } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
@@ -30,6 +30,7 @@ function ProfilePanel({ profile, isSpanish }) {
         </div>
       </div>
       {profile.trade && <div className="text-sm font-semibold text-sky-700 dark:text-sky-300">{profile.trade}</div>}
+      {profile.id && <Link to={"/profile/" + profile.id} className="inline-flex text-xs font-semibold text-sky-600 hover:underline">{isSpanish ? "Ver perfil completo" : "View full profile"}</Link>}
       {profile.transportation && <div className="text-xs text-slate-500"><Truck className="inline w-4 h-4 mr-1" />{profile.transportation.replace("_", " ")}</div>}
       {profile.is_verified_worker && <div className="rounded-lg bg-blue-50 dark:bg-blue-950 p-2 text-xs text-blue-800 dark:text-blue-200"><ShieldCheck className="inline w-4 h-4 mr-1" />DayLaborCrew Verified — account/profile review only, not a background check.</div>}
       {profile.is_verified_contractor && <div className="rounded-lg bg-blue-50 dark:bg-blue-950 p-2 text-xs text-blue-800 dark:text-blue-200"><ShieldCheck className="inline w-4 h-4 mr-1" />DayLaborCrew Verified — account/profile review only, not a background check.</div>}
