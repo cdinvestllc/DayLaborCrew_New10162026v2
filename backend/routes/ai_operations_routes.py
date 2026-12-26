@@ -19,7 +19,6 @@ ADMIN_ROLES = {"admin", "super_admin"}
 CASE_CATEGORIES = {"account", "job", "matching", "verification", "verification_appeal",
                    "wallet_payment", "refund_dispute", "safety_security", "privacy", "other"}
 CASE_STATUSES = {"open", "in_progress", "waiting_on_user", "resolved", "closed"}
-ASSISTANT_MODEL = ("gemini", "gemini-3-flash-preview")
 
 
 class AssistantMessage(BaseModel):
@@ -35,14 +34,24 @@ async def assistant_message(
 ):
     """Informational assistant only: no model tools or account/payment data are exposed."""
     authorize_action(actor, "assistant.message", actor.get("id"))
-    api_key = os.getenv("EMERGENT_LLM_KEY")
-    if not api_key:
-        await record_operation(db, actor, "assistant.message", "unavailable",
-                               "assistant_session", None, {"result_code": "provider_not_configured"},
-                               request.headers.get("x-request-id"))
-        raise HTTPException(status_code=503, detail="The assistant is temporarily unavailable. You can still create a written support request.")
+    from utils.ai_provider import AIProviderUnavailable, complete_chat, resolve_ai_provider
+
     try:
-        from emergentintegrations.llm.chat import LlmChat, UserMessage
+        provider = resolve_ai_provider()
+    except AIProviderUnavailable:
+        provider = None
+    if provider is None:
+        await record_operation(
+            db, actor, "assistant.message", "unavailable",
+            "assistant_session", None, {"result_code": "provider_not_configured"},
+            request.headers.get("x-request-id"),
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="The assistant is temporarily unavailable. You can still create a written support request.",
+        )
+
+    try:
         system_prompt = (
             "You are DayLaborCrew Assistant, a helpful in-app platform guide. "
             "Answer clearly and briefly in the requested language. Help workers, homeowners, "
@@ -60,30 +69,33 @@ async def assistant_message(
             "and crews. Users can review their own jobs, profiles, messages, and wallet in authenticated screens. "
             "Support requests are written. The assistant is informational and has no action tools."
         )
-        chat = LlmChat(
-            api_key=api_key,
-            session_id=str(uuid.uuid4()),
-            system_message=system_prompt,
-        ).with_model(*ASSISTANT_MODEL)
-        prompt = f"User role: {actor.get('role', 'member')}. Response language: {data.language}. Question: {data.message.strip()}"
-        answer = await asyncio.wait_for(chat.send_message(UserMessage(text=prompt)), timeout=25)
-        answer = str(answer or "").strip()
-        if not answer:
-            raise ValueError("empty assistant response")
-        answer = answer[:4000]
-        await record_operation(db, actor, "assistant.message", "answered",
-                               "assistant_session", None, {"result_code": "success"},
-                               request.headers.get("x-request-id"))
+        prompt = (
+            f"User role: {actor.get('role', 'member')}. "
+            f"Response language: {data.language}. Question: {data.message.strip()}"
+        )
+        answer = (await complete_chat(system_prompt, prompt, timeout=25))[:4000]
+        await record_operation(
+            db, actor, "assistant.message", "answered",
+            "assistant_session", None, {"result_code": "success"},
+            request.headers.get("x-request-id"),
+        )
         return {"answer": answer, "mode": "informational", "actions_executed": False}
     except HTTPException:
         raise
     except Exception as exc:
         import logging
-        logging.getLogger(__name__).warning("DayLaborCrew assistant unavailable: %s", type(exc).__name__)
-        await record_operation(db, actor, "assistant.message", "unavailable",
-                               "assistant_session", None, {"result_code": "provider_error"},
-                               request.headers.get("x-request-id"))
-        raise HTTPException(status_code=503, detail="The assistant is temporarily unavailable. You can still create a written support request.")
+        logging.getLogger(__name__).warning(
+            "DayLaborCrew assistant unavailable: %s", type(exc).__name__
+        )
+        await record_operation(
+            db, actor, "assistant.message", "unavailable",
+            "assistant_session", None, {"result_code": "provider_error"},
+            request.headers.get("x-request-id"),
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="The assistant is temporarily unavailable. You can still create a written support request.",
+        )
 
 
 class SupportCaseCreate(BaseModel):
