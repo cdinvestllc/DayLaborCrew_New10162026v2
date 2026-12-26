@@ -197,6 +197,10 @@ async def startup_event():
             except ValueError:
                 start = datetime.now(timezone.utc)
             await db.users.update_one({"id": c["id"]}, {"$set": {"verified_expires_at": (start + timedelta(days=365)).isoformat()}})
+        await db.users.update_many(
+            {"role": "contractor", "is_verified_contractor": True, "verified_expires_at": {"$lte": now_iso}},
+            {"$set": {"is_verified_contractor": False, "verification_expired": True, "verification_application_status": "expired"}}
+        )
     except Exception as e:
         logger.error(f"Data migration failed: {e}")
     await bootstrap_privileged("super_admin", "SUPER_ADMIN_EMAIL", "SUPER_ADMIN_PASSWORD", "Super Administrator")
