@@ -290,7 +290,7 @@ export default function ContractorDashboard() {
             <div className="flex items-center gap-3 flex-1">
               <Shield className="w-8 h-8 text-white flex-shrink-0" />
               <div>
-                <p className="font-extrabold text-white" style={{ fontFamily: "Manrope, sans-serif" }}>{t("Get Verified — Stand Out from the Crowd" )}</p>
+                <p className="font-extrabold text-white" style={{ fontFamily: "Manrope, sans-serif" }}>{t("Get your Verified Badge")}</p>
                 <p className="text-blue-200 text-xs">{t("Apply for a DayLaborCrew Verified Badge. We review your account and profile before the badge appears; payment does not guarantee approval.")}</p>
               </div>
             </div>
