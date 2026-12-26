@@ -65,6 +65,7 @@ export default function MessagesPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const recipientId = params.get("to");
+  const requestedThreadId = params.get("thread");
   const jobId = params.get("job_id");
   const [threads, setThreads] = useState([]);
   const [activeThread, setActiveThread] = useState(null);
@@ -116,6 +117,18 @@ export default function MessagesPage() {
     } catch (e) { setError(e?.response?.data?.detail || "Could not open conversation"); }
     finally { setLoadingThread(false); }
   };
+
+  useEffect(() => {
+    if (!requestedThreadId) return;
+    let active = true;
+    setLoadingThread(true);
+    axios.get(API + "/messages/conversations/" + requestedThreadId).then(r => {
+      if (active) { setActiveThread(r.data); setRecipient(null); setShowProfile(false); }
+    }).catch(e => {
+      if (active) setError(e?.response?.data?.detail || (isSpanish ? "No se pudo abrir la conversación." : "Could not open conversation."));
+    }).finally(() => { if (active) setLoadingThread(false); });
+    return () => { active = false; };
+  }, [requestedThreadId, isSpanish]);
 
   const sendNew = async (e) => {
     e.preventDefault();
