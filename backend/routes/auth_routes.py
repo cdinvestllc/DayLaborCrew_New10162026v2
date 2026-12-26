@@ -233,15 +233,13 @@ async def facebook_oauth_callback(request: Request, response: Response):
     }
 
     referral_code = str(body.get("referral_code_used") or "").strip().upper()
+    referrer = None
     if referral_code:
         referrer = await db.users.find_one({"referral_code": referral_code, "is_active": True})
         if referrer and referrer.get("email") != user["email"]:
             user["referred_by"] = referrer["id"]
-            await db.users.update_one({"id": referrer["id"]}, {"$inc": {"points": 100}})
-            await db.referrals.insert_one({
-                "id": str(uuid.uuid4()), "referrer_id": referrer["id"],
-                "referred_id": user["id"], "points_awarded": 100, "created_at": now,
-            })
+        else:
+            referrer = None
 
     try:
         await db.users.insert_one(user)
@@ -254,6 +252,12 @@ async def facebook_oauth_callback(request: Request, response: Response):
             )
         user = _facebook_public_user(existing_identity, request)
     else:
+        if referrer:
+            await db.users.update_one({"id": referrer["id"]}, {"$inc": {"points": 100}})
+            await db.referrals.insert_one({
+                "id": str(uuid.uuid4()), "referrer_id": referrer["id"],
+                "referred_id": user["id"], "points_awarded": 100, "created_at": now,
+            })
         log_security_event("register", request, user=user["id"], role=user["role"], provider="facebook")
         try:
             await send_welcome_email(user["name"], user["email"], role)
