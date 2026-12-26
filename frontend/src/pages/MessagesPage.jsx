@@ -4,6 +4,7 @@ import axios from "axios";
 import { ArrowLeft, Send, MessageSquare, UserRound, MapPin, Star, Briefcase, ShieldCheck, Images, RefreshCw, Globe, Users, Clock } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { useLanguage } from "../contexts/LanguageContext";
+import { useWebSocket } from "../contexts/WebSocketContext";
 import Navbar from "../components/Navbar";
 import SafeImage from "../components/SafeImage";
 import { resolveImageUrl } from "../lib/media";
@@ -56,6 +57,7 @@ function ProfilePanel({ profile, isSpanish }) {
 export default function MessagesPage() {
   const { user } = useAuth();
   const { lang } = useLanguage();
+  const { addListener } = useWebSocket();
   const isSpanish = lang === "es";
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -82,6 +84,14 @@ export default function MessagesPage() {
   }, [isSpanish]);
 
   useEffect(() => { loadThreads(); }, [loadThreads]);
+
+  useEffect(() => addListener((event) => {
+    if (event?.type !== "marketplace_message") return;
+    loadThreads();
+    if (activeThread?.thread_id && activeThread.thread_id === event.thread_id) {
+      axios.get(API + "/messages/conversations/" + event.thread_id).then(r => setActiveThread(r.data)).catch(() => {});
+    }
+  }), [addListener, loadThreads, activeThread?.thread_id]);
 
   useEffect(() => {
     if (!recipientId) { setRecipient(null); return; }
