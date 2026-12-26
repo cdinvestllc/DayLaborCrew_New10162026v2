@@ -252,6 +252,21 @@ export default function PublicProfilePage() {
           </div>
         )}
 
+        {(profile.website || profile.years_in_business != null || profile.times_hired != null || profile.employee_count != null || profile.pricing_info || profile.service_qa || profile.recent_ratings?.length > 0) && (
+          <div className="card p-5 mb-4 space-y-4">
+            <h3 className="font-bold text-[#050A30] dark:text-white">Business details and customer feedback</h3>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
+              {profile.website && <div className="min-w-0"><Globe className="inline w-4 h-4 mr-1" /><a href={profile.website.startsWith("http") ? profile.website : "https://" + profile.website} target="_blank" rel="noreferrer" className="text-sky-600 underline break-all">{profile.website}</a></div>}
+              {profile.years_in_business != null && <div><Clock className="inline w-4 h-4 mr-1" />{profile.years_in_business} years in business</div>}
+              {profile.times_hired != null && <div><Briefcase className="inline w-4 h-4 mr-1" />{profile.times_hired} times hired</div>}
+              {profile.employee_count != null && <div><Users className="inline w-4 h-4 mr-1" />{profile.employee_count} team members</div>}
+            </div>
+            {profile.pricing_info && <div><h4 className="font-semibold text-sm mb-1">Pricing</h4><p className="text-sm text-slate-600 dark:text-slate-300">{profile.pricing_info}</p></div>}
+            {profile.service_qa && <div><h4 className="font-semibold text-sm mb-1">Customer Q&amp;A</h4><p className="text-sm text-slate-600 dark:text-slate-300 whitespace-pre-wrap">{profile.service_qa}</p></div>}
+            {profile.recent_ratings?.length > 0 && <div><h4 className="font-semibold text-sm mb-2">Recent reviews</h4><div className="space-y-3">{profile.recent_ratings.map((r,i) => <div key={i} className="border-t border-slate-100 dark:border-slate-700 pt-2"><div className="text-amber-500 text-xs">{"★".repeat(Math.max(0,Math.min(5,Number(r.stars)||0)))}</div>{r.review && <p className="text-sm text-slate-600 dark:text-slate-300">{r.review}</p>}<p className="text-[11px] text-slate-400">{r.created_at ? new Date(r.created_at).toLocaleDateString() : ""}</p></div>)}</div></div>}
+          </div>
+        )}
+
         {/* Contact: released only after hiring or a paid unlock (enforced by the API) */}
         {!isOwn && (
           <div className="card p-5" data-testid="profile-contact-card">
