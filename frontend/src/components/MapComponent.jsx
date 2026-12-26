@@ -6,6 +6,59 @@ import "leaflet/dist/leaflet.css";
 // OpenFreeMap's public vector style avoids directly hotlinking the volunteer OSM raster tile host.
 // Attribution is supplied by the style and displayed by MapLibre.
 const MAP_STYLE = "https://tiles.openfreemap.org/styles/liberty";
+const OPENFREEMAP_VECTOR_TILES = "https://tiles.openfreemap.org/planet/latest/{z}/{x}/{y}.pbf";
+
+function openMapTilesRoadStyle(properties = {}, zoom = 12) {
+  const roadClass = properties.class || properties.subclass || "minor";
+  const widths = {
+    motorway: zoom >= 14 ? 4.2 : 2.8,
+    trunk: zoom >= 14 ? 3.6 : 2.4,
+    primary: zoom >= 14 ? 3.1 : 2,
+    secondary: zoom >= 14 ? 2.7 : 1.7,
+    tertiary: zoom >= 14 ? 2.2 : 1.35,
+    minor: zoom >= 14 ? 1.8 : 1,
+    service: zoom >= 16 ? 1.4 : 0.75,
+    path: zoom >= 16 ? 1.2 : 0.65,
+    track: zoom >= 16 ? 1.2 : 0.65,
+    rail: zoom >= 14 ? 2 : 1.1,
+  };
+  return {
+    color: roadClass === "motorway" || roadClass === "trunk" ? "#e0a66c" : roadClass === "primary" ? "#f1c77e" : "#ffffff",
+    weight: widths[roadClass] || (zoom >= 16 ? 1.2 : 0.75),
+    opacity: 1,
+    lineCap: "round",
+    lineJoin: "round",
+  };
+}
+
+const OPENFREEMAP_VECTOR_STYLES = {
+  water: { color: "#a9c8e6", weight: 0.4, fill: true, fillColor: "#a9c8e6", fillOpacity: 1 },
+  waterway: (properties, zoom) => ({
+    color: "#9bbfe0",
+    weight: properties.class === "river" ? (zoom >= 13 ? 2.4 : 1.5) : 1,
+    opacity: 0.95,
+    lineCap: "round",
+  }),
+  landcover: (properties) => ({
+    color: "#e7ebdc",
+    weight: 0.3,
+    fill: true,
+    fillColor: properties.class === "wood" || properties.class === "forest" ? "#d6e4ce" : properties.class === "grass" ? "#e1ead7" : "#ece9df",
+    fillOpacity: 0.82,
+  }),
+  landuse: (properties) => ({
+    color: "#e7e3d9",
+    weight: 0.35,
+    fill: true,
+    fillColor: properties.class === "residential" ? "#f0eee8" : properties.class === "industrial" ? "#e7e2d8" : "#e7eddf",
+    fillOpacity: 0.72,
+  }),
+  park: { color: "#b8d1aa", weight: 0.5, fill: true, fillColor: "#d9e9cd", fillOpacity: 0.85 },
+  building: { color: "#d1c9bd", weight: 0.45, fill: true, fillColor: "#e7e1d7", fillOpacity: 0.9 },
+  transportation: openMapTilesRoadStyle,
+  boundary: { color: "#b7a6bf", weight: 1, opacity: 0.7, dashArray: "4 4", fill: false },
+  aeroway: { color: "#d2c6b8", weight: 1, fill: true, fillColor: "#eee9e1", fillOpacity: 0.9 },
+};
 
 const US_CENTER = [-95.7129, 37.0902];
 
@@ -138,19 +191,21 @@ function LeafletFallbackMap({
 
     const initialize = async () => {
       try {
-        const [module, adapter] = await Promise.all([
-          import("leaflet"),
-          import("@maplibre/maplibre-gl-leaflet"),
-        ]);
+        const module = await import("leaflet");
         const L = module.default || module;
-        const maplibreGL = adapter.maplibreGL || adapter.default;
         if (disposed || !containerRef.current) return;
+
+        // Leaflet.VectorGrid draws OpenFreeMap PBF vector tiles with SVG/Canvas.
+        // This path deliberately does not load MapLibre or require WebGL.
+        window.L = L;
+        globalThis.L = L;
+        await import("leaflet.vectorgrid");
+        if (typeof L.vectorGrid?.protobuf !== "function") {
+          throw new Error("Leaflet.VectorGrid did not register its PBF tile renderer");
+        }
 
         const center = toLngLat(userLocation);
         const points = getMapPoints(userLocation, jobs, crew);
-        if (typeof maplibreGL !== "function") {
-          throw new Error("OpenFreeMap's Leaflet vector adapter did not load");
-        }
 
         map = L.map(containerRef.current, {
           zoomControl: true,
@@ -164,29 +219,34 @@ function LeafletFallbackMap({
           center ? 11 : points.length ? 10 : 4
         );
 
-        // Use OpenFreeMap vector tiles through MapLibre, not OSM's volunteer
-        // raster tile server. The adapter preserves Leaflet's controls,
-        // markers, popups, and camera behavior for this fallback renderer.
-        const vectorLayer = maplibreGL({
-          style: MAP_STYLE,
-          attributionControl: false,
-          maxPitch: 0,
+        // Render OpenFreeMap's published OpenMapTiles PBF tiles directly in
+        // Leaflet. This is the independent no-WebGL fallback for the main map.
+        const vectorLayer = L.vectorGrid.protobuf(OPENFREEMAP_VECTOR_TILES, {
+          vectorTileLayerStyles: OPENFREEMAP_VECTOR_STYLES,
+          rendererFactory: L.svg.tile,
+          maxZoom: 19,
+          maxNativeZoom: 14,
+          interactive: false,
+          keepBuffer: 2,
+        });
+
+        vectorLayer.on("tileload", () => {
+          if (!disposed) {
+            setBasemapReady(true);
+            setBasemapError("");
+          }
+        });
+        vectorLayer.on("tileerror", (event) => {
+          if (disposed) return;
+          const detail = event?.error?.message || "OpenFreeMap PBF tile request failed";
+          setBasemapError(detail);
+          console.error("OpenFreeMap Leaflet vector tile error", event?.error || event);
         });
         vectorLayer.addTo(map);
 
-        // OpenFreeMap's style supplies required data attribution. Add its
-        // project name visibly in Leaflet's attribution strip as well.
         map.attributionControl?.addAttribution(
           '<a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a> · © <a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors'
         );
-
-        const glMap = vectorLayer.getMaplibreMap?.();
-        glMap?.on("load", () => setBasemapReady(true));
-        glMap?.on("error", (event) => {
-          const detail = event?.error?.message || "OpenFreeMap tiles could not be loaded";
-          setBasemapError(detail);
-          console.error("OpenFreeMap vector layer error", event?.error || event);
-        });
 
         mapRef.current = map;
         leafletRef.current = L;
