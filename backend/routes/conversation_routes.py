@@ -67,6 +67,8 @@ class ConversationReply(BaseModel):
 @router.post("/conversations")
 async def start_conversation(data: ConversationStart, current_user: dict = Depends(get_current_user)):
     sender_role = _require_marketplace_role(current_user)
+    if not data.subject.strip() or not data.body.strip():
+        raise HTTPException(status_code=400, detail="A subject and message are required")
     recipient = await db.users.find_one(
         {"id": data.recipient_id, "is_active": True},
         {"_id": 0, "id": 1, "name": 1, "role": 1},
@@ -164,6 +166,8 @@ async def get_conversation(thread_id: str, current_user: dict = Depends(get_curr
 @router.post("/conversations/{thread_id}/reply")
 async def reply_conversation(thread_id: str, data: ConversationReply, current_user: dict = Depends(get_current_user)):
     role = _require_marketplace_role(current_user)
+    if not data.body.strip():
+        raise HTTPException(status_code=400, detail="Reply body required")
     doc = await db.marketplace_conversations.find_one(
         {"thread_id": thread_id, "participant_ids": current_user["id"], "status": "active"}, {"_id": 0}
     )
