@@ -186,6 +186,10 @@ async def startup_event():
         from utils.wallet import ensure_wallet_indexes
         await ensure_wallet_indexes()
         await db.job_applications.create_index([("job_id", 1), ("crew_id", 1)], unique=True)
+        await db.notifications.create_index(
+            [("user_id", 1), ("type", 1), ("job_id", 1), ("applicant_id", 1)],
+            unique=True, partialFilterExpression={"type": "job_application"},
+        )
         await db.wallet_job_post_requests.create_index("idempotency_key", unique=True)
         await db.wallet_job_post_requests.create_index([("user_id", 1), ("created_at", -1)])
         await db.wallet_refund_audit.create_index([("actor_id", 1), ("created_at", -1)])
