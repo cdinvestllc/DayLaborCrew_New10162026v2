@@ -1102,6 +1102,7 @@ async def set_verified_contractor(user_id: str, request: Request, admin: dict = 
             update_fields["verification_application_status"] = "rejected"
     else:
         update_fields["verified_at"] = now.isoformat()
+        update_fields["verified_expires_at"] = (now + timedelta(days=365)).isoformat()
         update_fields.pop("verified_revoked_at", None)
         if pending_application:
             update_fields["verified_expires_at"] = (now + timedelta(days=365)).isoformat()
