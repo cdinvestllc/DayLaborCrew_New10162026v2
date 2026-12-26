@@ -1,5 +1,6 @@
 """Field-whitelisted user views; contact details only for authorized viewers."""
 from database import db
+from datetime import datetime, timezone
 from utils.geocoding import valid_coords
 
 PUBLIC_FIELDS = (
@@ -47,6 +48,17 @@ async def has_contact_access(viewer: dict | None, target: dict) -> bool:
 async def build_user_view(target: dict, viewer: dict | None, include_coords: bool = False) -> dict:
     view = {k: target.get(k) for k in PUBLIC_FIELDS if k in target}
     view.setdefault("portfolio", [])
+    now = datetime.now(timezone.utc)
+    for badge_field, expiry_field in (("is_verified_worker", "verified_worker_expires_at"), ("is_verified_contractor", "verified_expires_at")):
+        expiry = target.get(expiry_field)
+        if view.get(badge_field) and expiry:
+            try:
+                expiry_dt = datetime.fromisoformat(str(expiry).replace("Z", "+00:00"))
+                expiry_dt = expiry_dt if expiry_dt.tzinfo else expiry_dt.replace(tzinfo=timezone.utc)
+                if expiry_dt <= now:
+                    view[badge_field] = False
+            except ValueError:
+                view[badge_field] = False
     privacy = target.get("privacy") or {}
     is_self = bool(viewer) and viewer["id"] == target["id"]
     hide_location = (privacy.get("hide_location") or target.get("hide_location")) and not is_self
