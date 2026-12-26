@@ -52,7 +52,8 @@ export default function AppSettingsPage() {
       jobAccepted: true,
       jobAcceptedContractor: true,
       jobDeclined: false,
-      jobDeclinedContractor: false
+      jobDeclinedContractor: false,
+      marketplaceMessages: true
     }
   });
   const [saving, setSaving] = useState(false);
@@ -225,6 +226,13 @@ export default function AppSettingsPage() {
             <BriefcaseIcon className="w-5 h-5 text-[#0000FF]" />
             <h2 className="font-bold text-[#050A30] dark:text-white" style={{ fontFamily: "Manrope, sans-serif" }}>Alert Types</h2>
           </div>
+
+          <ToggleRow
+            label="Marketplace Messages"
+            desc="Get an in-app alert when a client or Pro sends you a marketplace message or reply. Your inbox remains available when alerts are off."
+            checked={settings.notify?.marketplaceMessages !== false}
+            onChange={v => updateNotify("marketplaceMessages", v)}
+            testId="toggle-notify-marketplace-messages" />
 
           <ToggleRow
             label="Job Completed"
