@@ -178,3 +178,12 @@ def test_job_task_type_is_optional_backward_compatible_and_validated():
         pass
     else:
         raise AssertionError("Unsupported task type must be rejected")
+
+def test_profile_update_accepts_blank_optional_username_without_blocking_other_fields():
+    from models import ProfileUpdate
+
+    profile = ProfileUpdate(username="", name="Profile Save Test", phone="4045550100")
+    assert profile.username is None
+    assert profile.name == "Profile Save Test"
+    assert profile.phone == "4045550100"
+
