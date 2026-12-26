@@ -52,6 +52,7 @@ from routes.ws_routes import router as ws_router
 from routes.public_routes import router as public_router
 from routes.advertiser_routes import router as advertiser_router
 from routes.ai_operations_routes import router as ai_operations_router
+from routes.conversation_routes import router as conversation_router
 
 # Register routes
 api_router.include_router(auth_router, prefix="/auth", tags=["auth"])
@@ -62,6 +63,7 @@ api_router.include_router(payment_router, prefix="/payments", tags=["payments"])
 api_router.include_router(public_router, prefix="/public", tags=["public"])
 api_router.include_router(advertiser_router, prefix="/advertisers", tags=["advertisers"])
 api_router.include_router(ai_operations_router, prefix="/ai", tags=["AI operations"])
+api_router.include_router(conversation_router, prefix="/messages", tags=["Marketplace messaging"])
 api_router.include_router(ws_router)
 
 @api_router.get("/")
@@ -159,6 +161,8 @@ async def startup_event():
         )
         await db.ai_operations_audit.create_index("created_at")
         await db.ai_operations_audit.create_index([("actor_id", 1), ("created_at", -1)])
+        await db.marketplace_conversations.create_index([("participant_ids", 1), ("updated_at", -1)])
+        await db.marketplace_conversations.create_index("thread_id", unique=True)
         logger.info("Database indexes created")
     except Exception as e:
         logger.warning(f"Index creation: {e}")
