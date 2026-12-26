@@ -68,6 +68,24 @@
         "reveal": "always",
         "panel": "dedicated"
       }
+    },
+    {
+      "label": "DayLaborCrew: MongoDB diagnostics",
+      "type": "shell",
+      "command": "bash",
+      "args": [
+        ".devcontainer/with-dev-env.sh",
+        ".venv/bin/python",
+        ".devcontainer/check-mongo.py"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
     }
   ]
 }

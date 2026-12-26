@@ -13,9 +13,7 @@ check() {
   if "$@" >"$output_file" 2>&1; then
     printf 'PASS  %-28s %s\n' "$label" "$(head -n 1 "$output_file")"
   else
-    local detail
-    detail="$(head -n 1 "$output_file" || true)"
-    printf 'MISS  %-28s %s\n' "$label" "$detail"
+    printf 'MISS  %-28s %s\n' "$label" "$(head -n 1 "$output_file" || true)"
     failures=$((failures + 1))
   fi
 }
@@ -26,9 +24,7 @@ warn_check() {
   if "$@" >"$output_file" 2>&1; then
     printf 'PASS  %-28s %s\n' "$label" "$(head -n 1 "$output_file")"
   else
-    local detail
-    detail="$(head -n 1 "$output_file" || true)"
-    printf 'WARN  %-28s %s\n' "$label" "$detail"
+    printf 'WARN  %-28s %s\n' "$label" "$(head -n 1 "$output_file" || true)"
     warnings=$((warnings + 1))
   fi
 }
@@ -40,7 +36,7 @@ check "Python 3.11" python3.11 --version
 check "uv" uv --version
 check "Chromium" chromium --version
 check "FFmpeg" ffmpeg -version
-check "MongoDB replica primary" .venv/bin/python -c 'import os; from pymongo import MongoClient; c=MongoClient(os.getenv("MONGO_URL", "mongodb://mongo:27017/daylaborcrew_dev?replicaSet=rs0"), serverSelectionTimeoutMS=5000); assert c.admin.command("hello").get("isWritablePrimary"); print("MongoDB 7 replica-set primary is writable")'
+check "MongoDB replica primary" .venv/bin/python .devcontainer/check-mongo.py
 check "Python dependency consistency" uv pip check --python .venv/bin/python
 check "Frontend dependencies" test -d frontend/node_modules
 check "Frontend lockfile v3" node -e 'const p=require("./frontend/package-lock.json"); if(p.lockfileVersion!==3) process.exit(1); console.log("lockfileVersion "+p.lockfileVersion)'
