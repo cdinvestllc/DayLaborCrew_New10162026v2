@@ -17,47 +17,74 @@ def _words(text: str) -> set:
 
 
 def score_match(job: dict, crew: dict) -> tuple[float, str, float | None]:
-    """Deterministic 0-1 score: trade, skills, distance, rating, work history, transportation."""
+    """Deterministic 0-1 score using Service Catalog, skills, proximity, quality, and fit."""
     reasons = []
     score = 0.0
     job_trade = (job.get("trade") or "").strip().lower()
     crew_trade = (crew.get("trade") or "").strip().lower()
-    if job_trade and crew_trade == job_trade:
+    job_service_id = job.get("service_id")
+    crew_service_ids = set(crew.get("service_ids") or [])
+
+    if job_service_id and job_service_id in crew_service_ids:
         score += 0.35
+        reasons.append("Service Catalog match")
+    elif job_trade and crew_trade == job_trade:
+        score += 0.30
         reasons.append("trade match")
-    skills = {s.lower() for s in crew.get("skills") or []}
+
+    skills = {str(s).lower() for s in crew.get("skills") or [] if isinstance(s, str)}
     job_terms = _words(f"{job.get('title', '')} {job.get('description', '')} {job_trade}")
-    overlap = {s for s in skills if s in job_terms or any(w in job_terms for w in _words(s))}
+    overlap = {skill for skill in skills if skill in job_terms or any(word in job_terms for word in _words(skill))}
     if overlap:
         score += min(0.15, 0.05 * len(overlap))
         reasons.append("relevant skills")
+
     dist = distance_between(job_coords(job), user_coords(crew))
+    matching_radius = min(max(float(job.get("matching_radius_miles") or 50), 1), 250)
     if dist is None:
-        score += 0.03
+        score += 0.02
     else:
-        score += 0.2 * max(0.0, 1 - dist / 50)
+        score += 0.20 * max(0.0, 1 - dist / matching_radius)
         if dist <= 15:
             reasons.append(f"{dist:.0f} mi away")
-    rating = float(crew.get("rating") or 0)
-    score += 0.15 * min(rating, 5) / 5
-    score += 0.1 * min(int(crew.get("jobs_completed") or 0), 20) / 20
+
+    try:
+        rating = min(max(float(crew.get("rating") or 0), 0), 5)
+    except (TypeError, ValueError):
+        rating = 0.0
+    score += 0.15 * rating / 5
+    try:
+        completed = max(0, int(crew.get("jobs_completed") or 0))
+    except (TypeError, ValueError):
+        completed = 0
+    score += 0.10 * min(completed, 20) / 20
+
     if crew.get("transportation"):
-        score += 0.05
+        score += 0.025
+        reasons.append("transportation listed")
+    certifications = crew.get("certifications") or []
+    if certifications:
+        score += 0.025
+        reasons.append("certifications listed")
+    if crew.get("is_verified_worker"):
+        score += 0.025
+        reasons.append("verified profile")
+
     return round(min(score, 1.0), 3), ", ".join(reasons) or "available nearby", dist
 
 
 def eligible_crew(job: dict, crew_candidates: list, min_results: int = 3) -> list:
-    """Active, available crew within 50 mi (expanded to 100 mi only if too few)."""
+    """Active, available crew inside the job's configured matching radius."""
     origin = job_coords(job)
     pool = [c for c in crew_candidates if c.get("availability") and c.get("is_active", True)
             and c["id"] not in (job.get("crew_accepted") or [])]
     if not origin:
         return pool
-    for radius in (50, 100):
-        near = [c for c in pool if (d := distance_between(origin, user_coords(c))) is None or d <= radius]
-        if len(near) >= min_results or radius == 100:
-            return near
-    return pool
+    radius = min(max(float(job.get("matching_radius_miles") or 50), 1), 250)
+    return [
+        crew for crew in pool
+        if (distance := distance_between(origin, user_coords(crew))) is None or distance <= radius
+    ]
 
 
 def _parse_json(raw: str):
