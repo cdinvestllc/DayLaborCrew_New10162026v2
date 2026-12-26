@@ -382,7 +382,7 @@ export default function CrewDashboard() {
             <CheckCircle className="w-6 h-6 text-emerald-600" />
             <div>
               <p className="font-bold text-emerald-800 dark:text-emerald-200">Your Verified Badge is active</p>
-              <p className="text-xs text-emerald-700 dark:text-emerald-300">DayLaborCrew reviewed your identity and profile information. This is not a background check.</p>
+              <p className="text-xs text-emerald-700 dark:text-emerald-300">DayLaborCrew reviewed your account and profile information. This is not a background check.</p>
             </div>
           </div>
         ) : user?.verification_application_status === "pending_review" ? (
@@ -397,7 +397,7 @@ export default function CrewDashboard() {
           <div className="rounded-xl bg-gradient-to-r from-[#050A30] to-[#0000FF] p-4 mb-4 flex flex-col sm:flex-row sm:items-center gap-3" data-testid="worker-get-verified-banner">
             <div className="flex-1">
               <p className="font-extrabold text-white flex items-center gap-2"><ShieldCheck className="w-5 h-5" /> Get your Verified Badge</p>
-              <p className="text-xs text-blue-100 mt-1">Show clients that DayLaborCrew reviewed your identity and profile. This is separate from a background check and approval is not automatic.</p>
+              <p className="text-xs text-blue-100 mt-1">Show clients that DayLaborCrew reviewed your account and profile. This is separate from a background check and approval is not automatic.</p>
             </div>
             <button onClick={startVerifiedCheckout} disabled={verifiedLoading || !verifiedSalesEnabled}
               className="rounded-xl bg-white text-[#0000FF] px-4 py-2.5 text-sm font-extrabold disabled:opacity-60"
