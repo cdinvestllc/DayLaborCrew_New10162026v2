@@ -1,12 +1,15 @@
 import asyncio
 import os
 import uuid
+import logging
 from datetime import datetime, timezone
 
 import requests
 from fastapi import HTTPException, UploadFile
 
 from database import db
+
+logger = logging.getLogger(__name__)
 
 STORAGE_BASE = (os.environ.get("INTEGRATION_PROXY_URL") or "").strip() or "https://integrations.emergentagent.com"
 STORAGE_URL = STORAGE_BASE.rstrip("/") + "/objstore/api/v1/storage"
@@ -29,9 +32,20 @@ def _init_storage(force: bool = False) -> str:
     global _storage_key
     if _storage_key and not force:
         return _storage_key
-    resp = requests.post(f"{STORAGE_URL}/init", json={"emergent_key": os.environ["EMERGENT_LLM_KEY"]}, timeout=30)
+    emergent_key = os.environ.get("EMERGENT_LLM_KEY", "").strip()
+    if not emergent_key:
+        raise RuntimeError("Object storage credential is not configured")
+    resp = requests.post(
+        f"{STORAGE_URL}/init",
+        json={"emergent_key": emergent_key},
+        timeout=30,
+    )
     resp.raise_for_status()
-    _storage_key = resp.json()["storage_key"]
+    payload = resp.json()
+    storage_key = payload.get("storage_key") if isinstance(payload, dict) else None
+    if not isinstance(storage_key, str) or not storage_key.strip():
+        raise RuntimeError("Object storage initialization returned no storage key")
+    _storage_key = storage_key
     return _storage_key
 
 
@@ -81,8 +95,19 @@ async def save_image(file: UploadFile, owner_id: str, category: str) -> str:
     path = f"{APP_NAME}/{category}/{owner_id}/{uuid.uuid4().hex}.{ext}"
     try:
         result = await asyncio.to_thread(_put, path, data, mime)
-    except requests.RequestException:
-        raise HTTPException(status_code=502, detail="Image upload failed. Please try again.")
+    except requests.RequestException as exc:
+        upstream_status = getattr(getattr(exc, "response", None), "status_code", None)
+        logger.error(
+            "Image object-storage upload failed (category=%s, exception=%s, upstream_status=%s)",
+            category, type(exc).__name__, upstream_status,
+        )
+        raise HTTPException(status_code=502, detail="Image storage is temporarily unavailable. Please try again.") from exc
+    except (RuntimeError, KeyError, ValueError) as exc:
+        logger.error(
+            "Image object-storage configuration failed (category=%s, exception=%s)",
+            category, type(exc).__name__,
+        )
+        raise HTTPException(status_code=503, detail="Image storage is not configured correctly. Contact support.") from exc
     stored_path = result.get("path", path)
     await db.files.insert_one({
         "id": str(uuid.uuid4()),
@@ -103,8 +128,12 @@ async def load_image(path: str) -> tuple[bytes, str]:
         raise HTTPException(status_code=404, detail="File not found")
     try:
         data = await asyncio.to_thread(_get, path)
-    except requests.RequestException:
-        raise HTTPException(status_code=404, detail="File not found")
+    except requests.RequestException as exc:
+        logger.warning("Stored image could not be retrieved (exception=%s)", type(exc).__name__)
+        raise HTTPException(status_code=404, detail="File not found") from exc
+    except RuntimeError as exc:
+        logger.error("Image storage retrieval is not configured (exception=%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Image storage is temporarily unavailable.") from exc
     return data, record["content_type"]
 
 
