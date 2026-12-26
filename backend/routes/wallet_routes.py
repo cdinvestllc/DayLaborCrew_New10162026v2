@@ -341,7 +341,7 @@ async def create_square_wallet_topup(data: SquareWalletTopup, user: dict = Depen
             response = await client.post(
                 _square_base_url() + "/v2/payments",
                 headers={"Authorization": "Bearer " + access_token, "Content-Type": "application/json",
-                         "Square-Version": os.getenv("SQUARE_API_VERSION", "2026-01-22")},
+                         "Square-Version": os.getenv("SQUARE_API_VERSION", "2026-12-16")},
                 json=payload,
             )
             response.raise_for_status()
@@ -394,7 +394,7 @@ async def square_wallet_webhook(request: Request):
             response = await client.get(
                 _square_base_url() + "/v2/payments/" + payment_id,
                 headers={"Authorization": "Bearer " + token,
-                         "Square-Version": os.getenv("SQUARE_API_VERSION", "2026-01-22")},
+                         "Square-Version": os.getenv("SQUARE_API_VERSION", "2026-12-16")},
             )
             response.raise_for_status()
             payment = response.json().get("payment") or {}
