@@ -29,7 +29,7 @@ Percentages are directional estimates. They are not substitutes for passing CI, 
 | Atomic wallet ledger/account transaction | Implemented in wallet primitives; production replica-set capability must be confirmed |
 | Authorized refund workflow | Staff-only endpoint and audit entry implemented; test and operational approval remain |
 | Job-specific paid messaging unlock | Implemented for exact paired client-post + worker-application payments |
-| Direct API tests for both participants, refunds, and bypass attempts | Added focused unit coverage; full direct-API and concurrency E2E remains |
+| Direct API tests for both participants, refunds, and bypass attempts | Added focused unit coverage for paired access, refund revocation, and client notification; full direct-API and concurrency E2E remains |
 | Live provider processing | Not enabled; must remain disabled pending approval |
 
 ### Verified code observations
