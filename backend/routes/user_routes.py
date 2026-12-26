@@ -25,6 +25,14 @@ async def get_me(current_user: dict = Depends(get_current_user)):
 @router.put("/profile")
 async def update_profile(data: ProfileUpdate, current_user: dict = Depends(get_current_user)):
     update = {k: v for k, v in data.model_dump().items() if v is not None}
+    if data.username is not None:
+        username = data.username.strip()
+        existing = await db.users.find_one({"username": {"$regex": f"^{username}$", "$options": "i"}, "id": {"$ne": current_user["id"]}}, {"_id": 1})
+        if existing:
+            raise HTTPException(status_code=409, detail="That username is already in use")
+        update["username"] = username
+    if data.display_name_mode == "username" and not (data.username or current_user.get("username")):
+        raise HTTPException(status_code=400, detail="Create a username before selecting it as your display name")
     client_profile_fields = {"website", "years_in_business", "employee_count", "pricing_info", "service_qa"}
     if current_user.get("role") != "contractor" and any(getattr(data, field) is not None for field in client_profile_fields):
         raise HTTPException(status_code=403, detail="Business profile fields are available only in the DayLaborCrew client app")
