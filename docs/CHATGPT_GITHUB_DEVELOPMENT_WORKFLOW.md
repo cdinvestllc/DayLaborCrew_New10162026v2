@@ -45,3 +45,7 @@ For each development operation, report:
 - engineering completion estimate separately from public-launch and live-payment readiness.
 
 This workflow does not itself authorize release, deployment, history rewriting, or live-money collection.
+
+## Platform-wide autonomous AI requirement
+
+All new product work and refactors must follow `docs/AUTONOMOUS_AI_OPERATIONS_STANDARD.md`. Design routine workflows for autonomous AI/software completion, with deterministic backend enforcement for permissions, payments, and authoritative state. Human review is an exception path for user-requested appeals, genuinely ambiguous/high-impact outcomes, and urgent safety, security, legal, or financial issues. Routine support is in-app AI-first; do not add a public support phone number or phone-support workflow. Every feature proposal and PR must document autonomy boundaries, uncertainty/failure handling, user notice/appeal, privacy, auditability, tests, and rollback. This is a design requirement, not a claim that all automation is already implemented or approved for production.
