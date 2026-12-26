@@ -381,6 +381,9 @@ async def get_public_profile(user_id: str, viewer: Optional[dict] = Depends(get_
     user = await db.users.find_one({"id": user_id}, {"_id": 0, "password_hash": 0})
     if not user or not user.get("is_active"):
         raise HTTPException(status_code=404, detail="Profile not found")
+    if viewer and viewer.get("role") in ("crew", "contractor") and viewer.get("id") != user_id:
+        if viewer.get("role") == user.get("role"):
+            raise HTTPException(status_code=404, detail="Profile not found")
 
     from utils.profile_view import reputation
     view = await build_user_view(user, viewer, include_coords=False)
