@@ -377,6 +377,9 @@ async def create_service(data: ServiceCatalogCreate, request: Request, admin: di
     slug = slugify_service(data.slug or name)
     if not slug:
         raise HTTPException(status_code=400, detail="A valid service name or slug is required")
+    existing_services = await db.service_catalog.find({}, {"_id": 0, "name": 1}).to_list(1000)
+    if any(slugify_service(item.get("name", "")) == slugify_service(name) for item in existing_services):
+        raise HTTPException(status_code=409, detail="A service with this name or slug already exists")
     if await db.service_catalog.find_one({"slug": slug}, {"_id": 1}):
         raise HTTPException(status_code=409, detail="A service with this name or slug already exists")
 
@@ -433,6 +436,12 @@ async def update_service(service_id: str, data: ServiceCatalogUpdate, request: R
         update["slug"] = slugify_service(update.get("slug") or update.get("name") or service["name"])
         if not update["slug"]:
             raise HTTPException(status_code=400, detail="A valid service name or slug is required")
+        if "name" in update:
+            existing_services = await db.service_catalog.find(
+                {"id": {"$ne": service_id}}, {"_id": 0, "name": 1}
+            ).to_list(1000)
+            if any(slugify_service(item.get("name", "")) == slugify_service(update["name"]) for item in existing_services):
+                raise HTTPException(status_code=409, detail="A service with this name or slug already exists")
         duplicate = await db.service_catalog.find_one(
             {"slug": update["slug"], "id": {"$ne": service_id}}, {"_id": 1}
         )
