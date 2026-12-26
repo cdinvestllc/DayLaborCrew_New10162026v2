@@ -56,6 +56,25 @@ export function AuthProvider({ children }) {
     return res.data.user;
   }, []);
 
+  const facebookLogin = useCallback(async (accessToken, options = {}) => {
+    const res = await axios.post(`${API}/auth/facebook/callback`, {
+      access_token: accessToken,
+      ...options,
+    });
+    setUser(res.data.user);
+    return res.data.user;
+  }, []);
+
+  const facebookLink = useCallback(async (accessToken) => {
+    const res = await axios.post(`${API}/auth/facebook/link`, { access_token: accessToken });
+    return res.data;
+  }, []);
+
+  const getAuthIdentities = useCallback(async () => {
+    const res = await axios.get(`${API}/auth/identities`);
+    return res.data;
+  }, []);
+
   const logout = useCallback(async () => {
     setUser(null);
     if (window.caches) window.caches.delete("daylaborers-api-v2").catch(() => {});
@@ -77,7 +96,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, refreshUser, updateUser }}>
+    <AuthContext.Provider value={{ user, loading, login, register, facebookLogin, facebookLink, getAuthIdentities, logout, refreshUser, updateUser }}>
       {children}
     </AuthContext.Provider>
   );
