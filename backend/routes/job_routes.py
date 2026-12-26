@@ -248,13 +248,17 @@ async def accept_job(job_id: str, current_user: dict = Depends(get_current_user)
     if current_user["role"] != "crew":
         raise HTTPException(status_code=403, detail="Only crew members can accept jobs")
 
-    from routes.payment_routes import require_active_subscription
-    require_active_subscription(current_user)
     job = await db.jobs.find_one({"id": job_id}, {"_id": 0})
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
     if current_user["id"] in job["crew_accepted"]:
         raise HTTPException(status_code=400, detail="Already accepted this job")
+    application = await db.job_applications.find_one({
+        "job_id": job_id, "crew_id": current_user["id"], "contractor_id": job["contractor_id"],
+        "status": "submitted", "payment_ledger_id": {"$exists": True},
+    }, {"_id": 1})
+    if not application:
+        raise HTTPException(status_code=402, detail="Pay the $2.50 wallet application fee before accepting this job")
     if job["status"] != "open":
         raise HTTPException(status_code=400, detail=f"Job is {job['status']}, cannot accept")
 
