@@ -62,9 +62,38 @@ async def create_job(
         raise HTTPException(status_code=400, detail="We couldn't locate that address. Please pick a suggested address.")
     images = _validated_job_images(data.images, current_user["id"])
 
-    job_id = str(uuid.uuid4())
-    request_key = idempotency_key or str(uuid.uuid4())
-    from utils.wallet import debit_wallet, refund_wallet_debit
+    if not idempotency_key:
+        raise HTTPException(status_code=400, detail="Idempotency-Key header is required for paid job posting")
+    request_key = idempotency_key
+    post_request = await db.wallet_job_post_requests.find_one(
+        {"idempotency_key": request_key}, {"_id": 0}
+    )
+    if post_request and post_request.get("user_id") != current_user["id"]:
+        raise HTTPException(status_code=409, detail="Job-post request key is already in use")
+    if not post_request:
+        post_request = {
+            "id": str(uuid.uuid4()), "idempotency_key": request_key,
+            "user_id": current_user["id"], "job_id": str(uuid.uuid4()),
+            "status": "payment_pending", "created_at": now_str(),
+        }
+        try:
+            await db.wallet_job_post_requests.insert_one(post_request)
+        except Exception:
+            post_request = await db.wallet_job_post_requests.find_one(
+                {"idempotency_key": request_key}, {"_id": 0}
+            )
+            if not post_request or post_request.get("user_id") != current_user["id"]:
+                raise HTTPException(status_code=409, detail="Job-post request is already being processed")
+    job_id = post_request["job_id"]
+    existing_job = await db.jobs.find_one({"id": job_id}, {"_id": 0})
+    if existing_job:
+        await db.wallet_job_post_requests.update_one(
+            {"idempotency_key": request_key},
+            {"$set": {"status": "posted", "job_id": job_id}},
+        )
+        return existing_job
+
+    from utils.wallet import debit_wallet
     ledger_entry = await debit_wallet(
         current_user["id"], 750, purpose="job_post",
         reference_id=job_id, idempotency_key="job-post:" + request_key,
@@ -86,15 +115,17 @@ async def create_job(
     }
 
     try:
-        await db.jobs.insert_one(job_doc)
+        await db.jobs.update_one(
+            {"id": job_id}, {"$setOnInsert": job_doc}, upsert=True
+        )
+        await db.wallet_job_post_requests.update_one(
+            {"idempotency_key": request_key},
+            {"$set": {"status": "posted", "payment_ledger_id": ledger_entry["id"], "posted_at": now_str()}},
+        )
     except Exception:
-        try:
-            await refund_wallet_debit(
-                ledger_entry["id"], reason="Job creation failed",
-                idempotency_key="job-post-failure-refund:" + job_id,
-            )
-        except Exception:
-            logger.exception("Job creation failed and automatic wallet refund needs reconciliation")
+        # Keep the durable request/payment reservation pending. Retrying with the same
+        # key reuses the posted debit and deterministic job ID instead of charging twice.
+        logger.exception("Job post fulfillment interrupted; retry with the same Idempotency-Key")
         raise
 
     try:
