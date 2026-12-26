@@ -21,6 +21,8 @@ for lock_path in sorted(lock_dir.glob("*.json")):
         record = json.loads(lock_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         continue
+    if not isinstance(record, dict):
+        continue
 
     if record.get("command") != "dev":
         continue
