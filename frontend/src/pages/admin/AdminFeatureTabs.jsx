@@ -258,115 +258,220 @@ function JobsTab() {
   );
 }
 
-function TradesTab() {
-  const [trades, setTrades] = useState([]);
-  const [newTrade, setNewTrade] = useState("");
-  const [editId, setEditId] = useState(null);
-  const [editName, setEditName] = useState("");
+function ServiceCatalogTab() {
+  const emptyDraft = {
+    name: "", description: "", category: "General Services", icon: "🛠️",
+    icon_image_url: "", slug: "", application_fee: "2.50",
+    job_request_fee: "7.50", sort_order: 100,
+  };
+  const [services, setServices] = useState([]);
+  const [draft, setDraft] = useState(emptyDraft);
+  const [editingId, setEditingId] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
-  const fetchTrades = async () => {
+  const fetchServices = async () => {
     setLoading(true);
     try {
-      const res = await axios.get(`${API}/admin/trades`);
-      setTrades(res.data);
-    } catch { toast.error("Failed to load trades"); }
-    setLoading(false);
+      const response = await axios.get(`${API}/admin/services`);
+      setServices(response.data || []);
+    } catch (error) {
+      toast.error(error?.response?.data?.detail || "Failed to load the Service Catalog");
+    } finally {
+      setLoading(false);
+    }
   };
 
-  useEffect(() => { fetchTrades(); }, []);
+  useEffect(() => { fetchServices(); }, []);
 
-  const createTrade = async () => {
-    if (!newTrade.trim()) return toast.error("Enter a trade name");
+  const updateDraft = (field, value) => setDraft(current => ({ ...current, [field]: value }));
+  const resetDraft = () => { setDraft(emptyDraft); setEditingId(null); };
+
+  const saveService = async (event) => {
+    event.preventDefault();
+    if (!draft.name.trim()) return toast.error("Enter a service name.");
+    const applicationFee = Number(draft.application_fee);
+    const jobRequestFee = Number(draft.job_request_fee);
+    if (!Number.isFinite(applicationFee) || applicationFee < 0.01 ||
+        !Number.isFinite(jobRequestFee) || jobRequestFee < 0.01) {
+      return toast.error("Both wallet fees must be at least $0.01.");
+    }
+    const payload = {
+      name: draft.name.trim(),
+      description: draft.description.trim(),
+      category: draft.category.trim() || "General Services",
+      icon: draft.icon.trim() || "🛠️",
+      icon_image_url: draft.icon_image_url.trim() || null,
+      slug: draft.slug.trim() || undefined,
+      application_fee_cents: Math.round(applicationFee * 100),
+      job_request_fee_cents: Math.round(jobRequestFee * 100),
+      sort_order: Number(draft.sort_order) || 100,
+    };
+    setSaving(true);
     try {
-      await axios.post(`${API}/admin/trades`, { name: newTrade.trim(), is_active: true });
-      toast.success(`Trade "${newTrade}" created`);
-      setNewTrade("");
-      fetchTrades();
-    } catch (e) { toast.error(e.response?.data?.detail || "Failed to create trade"); }
+      if (editingId) {
+        await axios.put(`${API}/admin/services/${editingId}`, payload);
+        toast.success("Service updated. New fees apply to future requests.");
+      } else {
+        await axios.post(`${API}/admin/services`, payload);
+        toast.success("Service added to the catalog.");
+      }
+      resetDraft();
+      await fetchServices();
+    } catch (error) {
+      toast.error(error?.response?.data?.detail || "Could not save this service");
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const saveTrade = async (id) => {
-    try {
-      await axios.put(`${API}/admin/trades/${id}`, { name: editName });
-      toast.success("Trade updated");
-      setEditId(null);
-      fetchTrades();
-    } catch { toast.error("Failed to update trade"); }
+  const editService = (service) => {
+    setEditingId(service.id);
+    setDraft({
+      name: service.name || "",
+      description: service.description || "",
+      category: service.category || "General Services",
+      icon: service.icon || "🛠️",
+      icon_image_url: service.icon_image_url || "",
+      slug: service.slug || "",
+      application_fee: (Number(service.application_fee_cents ?? 250) / 100).toFixed(2),
+      job_request_fee: (Number(service.job_request_fee_cents ?? 750) / 100).toFixed(2),
+      sort_order: service.sort_order ?? 100,
+    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const toggleTrade = async (id, active) => {
+  const toggleService = async (service) => {
     try {
-      await axios.put(`${API}/admin/trades/${id}`, { is_active: !active });
-      fetchTrades();
-    } catch { toast.error("Failed to toggle trade"); }
+      await axios.put(`${API}/admin/services/${service.id}`, { is_active: !service.is_active });
+      await fetchServices();
+      toast.success(service.is_active ? "Service hidden from new selections." : "Service restored to the catalog.");
+    } catch (error) {
+      toast.error(error?.response?.data?.detail || "Could not update service status");
+    }
   };
 
-  const deleteTrade = async (id, name) => {
-    if (!window.confirm(`Delete trade "${name}"?`)) return;
+  const archiveService = async (service) => {
+    if (!window.confirm(`Archive "${service.name}"? Existing jobs and profiles will keep their historical references.`)) return;
     try {
-      await axios.delete(`${API}/admin/trades/${id}`);
-      toast.success("Trade deleted");
-      fetchTrades();
-    } catch { toast.error("Failed to delete trade"); }
+      await axios.delete(`${API}/admin/services/${service.id}`);
+      await fetchServices();
+      toast.success("Service archived. Historical records were preserved.");
+    } catch (error) {
+      toast.error(error?.response?.data?.detail || "Could not archive this service");
+    }
   };
 
   return (
-    <div data-testid="trades-tab">
-      <div className="card p-5 mb-4">
-        <h3 className="font-bold text-[#050A30] dark:text-white mb-3" style={{ fontFamily: "Manrope, sans-serif" }}>Add New Trade</h3>
-        <div className="flex gap-2">
-          <input
-            type="text" placeholder="Trade name (e.g. Welding)"
-            value={newTrade}
-            onChange={e => setNewTrade(e.target.value)}
-            onKeyDown={e => e.key === "Enter" && createTrade()}
-            className="flex-1 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
-            data-testid="new-trade-input"
-          />
-          <button onClick={createTrade} className="bg-[#0000FF] text-white px-5 py-2.5 rounded-lg font-bold hover:bg-blue-700 flex items-center gap-2" data-testid="add-trade-btn">
-            <Plus className="w-4 h-4" /> Add
+    <div data-testid="service-catalog-admin">
+      <form onSubmit={saveService} className="card p-5 mb-5 space-y-4">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div>
+            <h3 className="font-bold text-[#050A30] dark:text-white text-lg" style={{ fontFamily: "Manrope, sans-serif" }}>
+              {editingId ? "Edit Service" : "Add a Service"}
+            </h3>
+            <p className="text-xs text-slate-500 mt-1">One catalog drives worker skills, profile services, and client job categories.</p>
+          </div>
+          {editingId && <button type="button" onClick={resetDraft} className="text-sm font-semibold text-slate-500 hover:text-[#0000FF]">Cancel edit</button>}
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+            Service name *
+            <input required maxLength={100} value={draft.name} onChange={e => updateDraft("name", e.target.value)}
+              placeholder="e.g. Fence Installation" className="mt-1 w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2.5 text-sm dark:bg-slate-800 dark:text-white" data-testid="service-name-input" />
+          </label>
+          <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+            Category / group *
+            <input required maxLength={80} value={draft.category} onChange={e => updateDraft("category", e.target.value)}
+              placeholder="e.g. Exterior & Property Services" className="mt-1 w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2.5 text-sm dark:bg-slate-800 dark:text-white" data-testid="service-category-input" />
+          </label>
+          <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 md:col-span-2">
+            Description
+            <textarea rows={2} maxLength={1200} value={draft.description} onChange={e => updateDraft("description", e.target.value)}
+              placeholder="Explain what work is included in this service." className="mt-1 w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2.5 text-sm dark:bg-slate-800 dark:text-white" data-testid="service-description-input" />
+          </label>
+          <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+            Icon / emoji
+            <input maxLength={50} value={draft.icon} onChange={e => updateDraft("icon", e.target.value)}
+              placeholder="🛠️" className="mt-1 w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2.5 text-sm dark:bg-slate-800 dark:text-white" data-testid="service-icon-input" />
+          </label>
+          <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+            Icon image URL (optional)
+            <input type="url" maxLength={500} value={draft.icon_image_url} onChange={e => updateDraft("icon_image_url", e.target.value)}
+              placeholder="https://..." className="mt-1 w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2.5 text-sm dark:bg-slate-800 dark:text-white" data-testid="service-icon-image-input" />
+          </label>
+          <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+            Slug (optional; auto-generated from name)
+            <input maxLength={100} value={draft.slug} onChange={e => updateDraft("slug", e.target.value)}
+              placeholder="fence-installation" className="mt-1 w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2.5 text-sm dark:bg-slate-800 dark:text-white" data-testid="service-slug-input" />
+          </label>
+          <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+            Sort order
+            <input type="number" min="0" value={draft.sort_order} onChange={e => updateDraft("sort_order", e.target.value)}
+              className="mt-1 w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2.5 text-sm dark:bg-slate-800 dark:text-white" data-testid="service-sort-order-input" />
+          </label>
+        </div>
+        <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-4">
+          <h4 className="text-sm font-bold text-[#050A30] dark:text-white mb-1">Wallet fees for this service</h4>
+          <p className="text-xs text-slate-500 mb-3">Fees are snapshotted when a job is posted. Changing the catalog affects future jobs only.</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+              Worker application / connection fee ($)
+              <input type="number" min="0.01" max="1000" step="0.01" required value={draft.application_fee}
+                onChange={e => updateDraft("application_fee", e.target.value)}
+                className="mt-1 w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2.5 text-sm dark:bg-slate-800 dark:text-white" data-testid="service-application-fee-input" />
+            </label>
+            <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+              Client job request fee ($)
+              <input type="number" min="0.01" max="1000" step="0.01" required value={draft.job_request_fee}
+                onChange={e => updateDraft("job_request_fee", e.target.value)}
+                className="mt-1 w-full border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2.5 text-sm dark:bg-slate-800 dark:text-white" data-testid="service-job-fee-input" />
+            </label>
+          </div>
+        </div>
+        <div className="flex justify-end">
+          <button type="submit" disabled={saving} className="bg-[#0000FF] text-white px-5 py-2.5 rounded-lg font-bold disabled:opacity-60" data-testid="save-service-btn">
+            {saving ? "Saving..." : editingId ? "Save Service" : "Add to Service Catalog"}
           </button>
         </div>
-      </div>
+      </form>
 
       <div className="card overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-          <h3 className="font-bold text-[#050A30] dark:text-white" style={{ fontFamily: "Manrope, sans-serif" }}>Trades ({trades.length})</h3>
+        <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+          <div>
+            <h3 className="font-bold text-[#050A30] dark:text-white">Service Catalog ({services.length})</h3>
+            <p className="text-xs text-slate-500 mt-1">Unique service numbers and codes are permanent; archive rather than delete.</p>
+          </div>
+          <button type="button" onClick={fetchServices} className="text-sm font-semibold text-[#0000FF] hover:underline">Refresh</button>
         </div>
         {loading ? (
-          <div className="p-10 text-center"><div className="inline-block animate-spin rounded-full h-6 w-6 border-b-2 border-[#0000FF]" /></div>
+          <div className="p-10 text-center text-sm text-slate-500">Loading catalog...</div>
+        ) : services.length === 0 ? (
+          <div className="p-10 text-center text-sm text-slate-500">No services are configured.</div>
         ) : (
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {trades.map(trade => (
-              <div key={trade.id} className="flex items-center justify-between px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/50" data-testid={`trade-row-${trade.id}`}>
-                {editId === trade.id ? (
-                  <div className="flex items-center gap-2 flex-1 mr-3">
-                    <input
-                      value={editName}
-                      onChange={e => setEditName(e.target.value)}
-                      className="flex-1 border border-[#0000FF] rounded px-2 py-1 text-sm focus:outline-none dark:bg-slate-700 dark:text-white"
-                      autoFocus
-                    />
-                    <button onClick={() => saveTrade(trade.id)} className="text-green-600 p-1"><Check className="w-4 h-4" /></button>
-                    <button onClick={() => setEditId(null)} className="text-red-500 p-1"><X className="w-4 h-4" /></button>
+            {services.map(service => (
+              <div key={service.id} className="px-4 py-4 flex flex-col lg:flex-row lg:items-center gap-3" data-testid={`catalog-row-${service.id}`}>
+                <div className="w-10 h-10 rounded-lg bg-slate-50 dark:bg-slate-800 flex items-center justify-center text-xl flex-shrink-0">
+                  {service.icon_image_url ? <img src={service.icon_image_url} alt="" className="w-full h-full object-cover rounded-lg" /> : service.icon || "🛠️"}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-sm text-[#050A30] dark:text-white">{service.name}</span>
+                    <span className="text-[10px] font-mono text-slate-400">{service.service_code || service.service_number}</span>
+                    <span className={`text-[10px] px-2 py-0.5 rounded-full ${service.is_active ? "bg-green-100 text-green-700" : "bg-slate-100 text-slate-500"}`}>{service.is_active ? "Active" : "Archived"}</span>
                   </div>
-                ) : (
-                  <div className="flex items-center gap-3 flex-1">
-                    <span className={`font-semibold text-sm ${trade.is_active ? "text-[#050A30] dark:text-white" : "text-slate-400 line-through"}`}>{trade.name}</span>
-                    {!trade.is_active && <span className="text-xs bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full">Inactive</span>}
-                  </div>
-                )}
-                <div className="flex items-center gap-1">
-                  <button onClick={() => toggleTrade(trade.id, trade.is_active)} className={`p-1.5 rounded ${trade.is_active ? "text-green-500 hover:bg-green-50" : "text-slate-400 hover:bg-slate-50"}`} title={trade.is_active ? "Deactivate" : "Activate"}>
-                    {trade.is_active ? <ToggleRight className="w-5 h-5" /> : <ToggleLeft className="w-5 h-5" />}
-                  </button>
-                  <button onClick={() => { setEditId(trade.id); setEditName(trade.name); }} className="p-1.5 rounded text-amber-500 hover:bg-amber-50" data-testid={`edit-trade-${trade.id}`}>
-                    <Edit2 className="w-4 h-4" />
-                  </button>
-                  <button onClick={() => deleteTrade(trade.id, trade.name)} className="p-1.5 rounded text-red-500 hover:bg-red-50" data-testid={`delete-trade-${trade.id}`}>
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  <p className="text-xs text-slate-500 mt-0.5">{service.category} · {service.slug}</p>
+                  {service.description && <p className="text-xs text-slate-500 mt-1">{service.description}</p>}
+                  <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
+                    Worker application: <strong>${(service.application_fee_cents / 100).toFixed(2)}</strong>
+                    {" · "}Client job request: <strong>${(service.job_request_fee_cents / 100).toFixed(2)}</strong>
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button type="button" onClick={() => editService(service)} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:border-[#0000FF]" data-testid={`edit-service-${service.id}`}>Edit</button>
+                  <button type="button" onClick={() => toggleService(service)} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold" data-testid={`toggle-service-${service.id}`}>{service.is_active ? "Deactivate" : "Activate"}</button>
+                  {service.is_active && <button type="button" onClick={() => archiveService(service)} className="px-3 py-1.5 rounded-lg border border-red-200 text-xs font-semibold text-red-600" data-testid={`archive-service-${service.id}`}>Archive</button>}
                 </div>
               </div>
             ))}
@@ -1751,4 +1856,4 @@ function VerifiedContractorsAdminSection() {
   );
 }
 
-export { JobsTab, TradesTab, CMSTab, AdsTab, BulkEmailTab, ActivityLogTab, ExportTab, CouponsTab, AdminMessagesTab, VerifiedContractorsAdminSection };
+export { JobsTab, ServiceCatalogTab, CMSTab, AdsTab, BulkEmailTab, ActivityLogTab, ExportTab, CouponsTab, AdminMessagesTab, VerifiedContractorsAdminSection };
