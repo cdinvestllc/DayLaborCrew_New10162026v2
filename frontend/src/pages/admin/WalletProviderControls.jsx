@@ -80,7 +80,7 @@ export default function WalletProviderControls() {
                     </div>
                     <button
                       type="button"
-                      disabled={!!busy || (!item.enabled && (!item.adapter_ready || !Object.values(item.gates).every(Boolean)))}
+                      disabled={!!busy || (!item.enabled && (!item.configured || !item.adapter_ready || !Object.values(item.gates).every(Boolean)))}
                       onClick={() => toggle(id, !item.enabled)}
                       className={`rounded-lg px-4 py-2 text-sm font-bold disabled:opacity-40 ${item.enabled ? "bg-red-50 text-red-700" : "bg-slate-900 text-white"}`}
                       data-testid={`wallet-provider-${id}-toggle`}
