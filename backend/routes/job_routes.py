@@ -1,4 +1,6 @@
 import uuid
+import hashlib
+import json
 from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, HTTPException, Depends, Query, Request, Header
 from database import db
@@ -66,16 +68,19 @@ async def create_job(
     if not idempotency_key:
         raise HTTPException(status_code=400, detail="Idempotency-Key header is required for paid job posting")
     request_key = idempotency_key
+    payload_hash = hashlib.sha256(json.dumps(data.model_dump(), sort_keys=True, default=str).encode("utf-8")).hexdigest()
     post_request = await db.wallet_job_post_requests.find_one(
         {"idempotency_key": request_key}, {"_id": 0}
     )
     if post_request and post_request.get("user_id") != current_user["id"]:
         raise HTTPException(status_code=409, detail="Job-post request key is already in use")
+    if post_request and post_request.get("payload_hash") not in (None, payload_hash):
+        raise HTTPException(status_code=409, detail="This idempotency key was already used for different job details")
     if not post_request:
         post_request = {
             "id": str(uuid.uuid4()), "idempotency_key": request_key,
             "user_id": current_user["id"], "job_id": str(uuid.uuid4()),
-            "status": "payment_pending", "created_at": now_str(),
+            "status": "payment_pending", "payload_hash": payload_hash, "created_at": now_str(),
         }
         try:
             await db.wallet_job_post_requests.insert_one(post_request)
