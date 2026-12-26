@@ -1,0 +1,141 @@
+"""Security and behavior tests for cross-app marketplace conversations."""
+import asyncio
+import os
+import sys
+import types
+
+os.environ.setdefault("MONGO_URL", "mongodb://127.0.0.1:27017")
+os.environ.setdefault("DB_NAME", "daylaborers_messaging_unit_test")
+os.environ.setdefault("JWT_SECRET_KEY", "unit-test-only-secret-not-for-any-environment-123456")
+os.environ.setdefault("JWT_EXPIRE_HOURS", "1")
+os.environ.setdefault("TRUSTED_PROXY_HOPS", "0")
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+
+
+class FakeCollection:
+    def __init__(self, docs=None):
+        self.docs = list(docs or [])
+
+    async def find_one(self, query, projection=None):
+        for doc in self.docs:
+            if all(doc.get(key) == value for key, value in query.items() if not isinstance(value, dict)):
+                return dict(doc)
+        return None
+
+    async def insert_one(self, doc):
+        self.docs.append(dict(doc))
+
+    async def update_one(self, query, update):
+        target = next((d for d in self.docs if d.get("thread_id") == query.get("thread_id")), None)
+        if target:
+            for key, value in update.get("$set", {}).items():
+                target[key] = value
+            for key, value in update.get("$push", {}).items():
+                target.setdefault(key, []).append(value)
+
+
+def test_marketplace_messaging_is_cross_role_only():
+    from fastapi import HTTPException
+    from routes.conversation_routes import _profile_pair_allowed, _require_marketplace_role
+
+    assert _profile_pair_allowed("contractor", "crew")
+    assert _profile_pair_allowed("crew", "contractor")
+    assert not _profile_pair_allowed("crew", "crew")
+    assert not _profile_pair_allowed("contractor", "contractor")
+    try:
+        _require_marketplace_role({"id": "admin-1", "role": "admin"})
+    except HTTPException as exc:
+        assert exc.status_code == 403
+    else:
+        raise AssertionError("Admin accounts must not enter either marketplace app inbox")
+
+
+def test_contractor_can_start_conversation_with_worker(monkeypatch):
+    from routes import conversation_routes as routes
+
+    users = FakeCollection([
+        {"id": "worker-1", "name": "Worker One", "role": "crew", "is_active": True},
+    ])
+    conversations = FakeCollection()
+    notifications = FakeCollection()
+    fake_db = types.SimpleNamespace(
+        users=users, marketplace_conversations=conversations, notifications=notifications,
+    )
+    monkeypatch.setattr(routes, "db", fake_db)
+    payload = routes.ConversationStart(
+        recipient_id="worker-1", subject="Short shift opportunity",
+        body="Are you available for a short landscaping shift?",
+    )
+    result = asyncio.run(routes.start_conversation(
+        payload, {"id": "client-1", "name": "Client One", "role": "contractor"},
+    ))
+
+    assert result["message"] == "Message sent"
+    assert len(conversations.docs) == 1
+    doc = conversations.docs[0]
+    assert set(doc["participant_ids"]) == {"client-1", "worker-1"}
+    assert doc["sender_role"] == "contractor"
+    assert doc["read_by"] == ["client-1"]
+    assert notifications.docs[0]["user_id"] == "worker-1"
+    assert notifications.docs[0]["type"] == "marketplace_message"
+
+
+def test_same_role_message_is_rejected_without_creating_conversation(monkeypatch):
+    from fastapi import HTTPException
+    from routes import conversation_routes as routes
+
+    users = FakeCollection([
+        {"id": "client-2", "name": "Another Client", "role": "contractor", "is_active": True},
+    ])
+    conversations = FakeCollection()
+    fake_db = types.SimpleNamespace(
+        users=users, marketplace_conversations=conversations, notifications=FakeCollection(),
+    )
+    monkeypatch.setattr(routes, "db", fake_db)
+    payload = routes.ConversationStart(
+        recipient_id="client-2", subject="Question", body="Can we discuss a job?",
+    )
+    try:
+        asyncio.run(routes.start_conversation(
+            payload, {"id": "client-1", "name": "Client One", "role": "contractor"},
+        ))
+    except HTTPException as exc:
+        assert exc.status_code == 404
+    else:
+        raise AssertionError("Client app users must not message other client app accounts through worker messaging")
+    assert conversations.docs == []
+
+
+def test_conversation_reply_requires_participant_membership(monkeypatch):
+    from fastapi import HTTPException
+    from routes import conversation_routes as routes
+
+    fake_db = types.SimpleNamespace(marketplace_conversations=FakeCollection())
+    monkeypatch.setattr(routes, "db", fake_db)
+    try:
+        asyncio.run(routes.reply_conversation(
+            "thread-secret", routes.ConversationReply(body="Hello"),
+            {"id": "outsider", "role": "crew"},
+        ))
+    except HTTPException as exc:
+        assert exc.status_code == 404
+    else:
+        raise AssertionError("A non-participant must not read or reply to a conversation")
+
+
+def test_contractor_profile_fields_are_optional_and_bounded():
+    from pydantic import ValidationError
+    from models import ProfileUpdate
+
+    payload = ProfileUpdate(
+        website="https://example.com", years_in_business=12, employee_count=5,
+        pricing_info="Pricing depends on scope.", service_qa="How do you work?\nWe review the project first.",
+    )
+    assert payload.years_in_business == 12
+    assert payload.employee_count == 5
+    try:
+        ProfileUpdate(years_in_business=101)
+    except ValidationError:
+        pass
+    else:
+        raise AssertionError("Business profile years must be bounded")
