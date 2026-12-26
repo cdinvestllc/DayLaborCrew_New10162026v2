@@ -25,6 +25,9 @@ async def get_me(current_user: dict = Depends(get_current_user)):
 @router.put("/profile")
 async def update_profile(data: ProfileUpdate, current_user: dict = Depends(get_current_user)):
     update = {k: v for k, v in data.model_dump().items() if v is not None}
+    client_profile_fields = {"website", "years_in_business", "employee_count", "pricing_info", "service_qa"}
+    if current_user.get("role") != "contractor" and any(getattr(data, field) is not None for field in client_profile_fields):
+        raise HTTPException(status_code=403, detail="Business profile fields are available only in the DayLaborCrew client app")
     update.pop("location", None)
     if data.transportation is not None and data.transportation not in ("bike", "car", "suv_van", "truck", "bus", "rideshare", "other", ""):
         raise HTTPException(status_code=400, detail="Invalid transportation type")
@@ -164,6 +167,8 @@ async def get_crew_member(user_id: str, current_user: dict = Depends(get_current
 
 @router.post("/favorites/{user_id}")
 async def add_favorite(user_id: str, current_user: dict = Depends(get_current_user)):
+    if current_user.get("role") != "contractor":
+        raise HTTPException(status_code=403, detail="Worker favorites are available only in the client app")
     target = await db.users.find_one({"id": user_id, "role": "crew"})
     if not target:
         raise HTTPException(status_code=404, detail="User not found")
@@ -177,6 +182,8 @@ async def add_favorite(user_id: str, current_user: dict = Depends(get_current_us
 
 @router.delete("/favorites/{user_id}")
 async def remove_favorite(user_id: str, current_user: dict = Depends(get_current_user)):
+    if current_user.get("role") != "contractor":
+        raise HTTPException(status_code=403, detail="Worker favorites are available only in the client app")
     await db.users.update_one(
         {"id": current_user["id"]},
         {"$pull": {"favorite_crew": user_id}}
@@ -186,6 +193,8 @@ async def remove_favorite(user_id: str, current_user: dict = Depends(get_current
 
 @router.get("/favorites")
 async def get_favorites(current_user: dict = Depends(get_current_user)):
+    if current_user.get("role") != "contractor":
+        raise HTTPException(status_code=403, detail="Worker favorites are available only in the client app")
     fav_ids = current_user.get("favorite_crew", [])
     users = await db.users.find({"id": {"$in": fav_ids}, "is_active": True}, {"_id": 0, "password_hash": 0}).to_list(100)
     return [await build_user_view(u, current_user, include_coords=True) for u in users]
