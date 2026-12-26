@@ -136,3 +136,35 @@ def test_staff_audit_action_rejects_non_staff_actor():
         "support.case.admin_update", "updated", "support_case", "case-1",
     ))
     assert event["autonomy_level"] == "human_staff_action"
+
+
+def test_informational_assistant_action_is_registered_and_role_scoped():
+    from fastapi import HTTPException
+    from utils.ai_operations import authorize_action
+
+    actor = {"id": "crew-1", "role": "crew"}
+    policy = authorize_action(actor, "assistant.message", "crew-1")
+    assert policy["autonomy_level"] == "informational"
+    assert policy["requires_user_confirmation"] is False
+    try:
+        authorize_action(actor, "assistant.message", "another-user")
+    except HTTPException as exc:
+        assert exc.status_code == 403
+    else:
+        raise AssertionError("Assistant access must remain scoped to the authenticated user")
+
+
+def test_assistant_message_schema_limits_input_and_language():
+    from pydantic import ValidationError
+    from routes.ai_operations_routes import AssistantMessage
+
+    assert AssistantMessage(message="How do I post a task?", language="en").language == "en"
+    for payload in ({"message": "", "language": "en"},
+                    {"message": "x" * 2001, "language": "en"},
+                    {"message": "Hola", "language": "fr"}):
+        try:
+            AssistantMessage(**payload)
+        except ValidationError:
+            pass
+        else:
+            raise AssertionError("Invalid assistant payload must be rejected")
