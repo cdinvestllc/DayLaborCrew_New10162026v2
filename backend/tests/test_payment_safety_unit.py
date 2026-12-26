@@ -519,6 +519,8 @@ def test_checkout_origin_is_restricted_to_configured_application_origins(monkeyp
     [
         ({"user_id": "u1", "plan": "verified_contractor", "amount": 39.99, "currency": "usd"},
          {"user_id": "u1", "type": "verified_contractor"}),
+        ({"user_id": "u1", "plan": "verified_worker", "amount": 19.99, "currency": "usd"},
+         {"user_id": "u1", "type": "verified_worker"}),
         ({"user_id": "u1", "plan": "contact_unlock", "target_id": "target-1", "amount": 2.99, "currency": "usd"},
          {"user_id": "u1", "type": "contact_unlock", "target_id": "target-1"}),
         ({"user_id": None, "guest_job_id": "guest-1", "plan": "guest_job", "amount": 9.99, "currency": "usd"},
