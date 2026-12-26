@@ -137,7 +137,8 @@ function UserProfileModal({ userId, onClose }) {
         <div className="grid grid-cols-2 gap-3 mb-4">
           {[
             ["Phone", profile.phone || "—"],
-            ["Trade", profile.trade || "—"],
+            ["Primary service", profile.trade || "—"],
+            ["Services", (profile.skills || []).join(", ") || "—"],
             ["Status", profile.is_active ? "Active" : "Suspended"],
             ["Subscription", profile.subscription_status],
             ["Rating", `${profile.rating} (${profile.rating_count} reviews)`],
