@@ -1,51 +1,67 @@
 # DayLaborCrew Verified Badge Standard
 
-Status: development policy and workflow. Do not enable paid badge sales in production until identity-verification tooling, refunds, provider testing, legal review, and operational staffing are approved.
+Status: product policy for development. The badge is free. Automated decisions, AI support, and appeal operations must be implemented and validated before production activation.
 
 ## What the badge means
 
-The DayLaborCrew Verified Badge means DayLaborCrew has reviewed the account holder's identity evidence, control of contact channels, and profile/work information against the published qualification checklist.
+The DayLaborCrew Verified Badge means the platform's automated verification workflow reviewed the account holder's submitted identity evidence, control of contact channels, and profile/work information against the published qualification checklist.
 
 It does **not** mean:
 - The person passed a criminal, civil, driving, or other background check.
 - DayLaborCrew guarantees workmanship, safety, honesty, licensing, insurance, or job outcomes.
 - The person is licensed or insured unless those credentials are separately checked and displayed with their own status.
 
-A background check is a separate, optional screening product with its own consent, provider, disclosures, and status label. Never use "background checked" as a synonym for "Verified Badge."
+A background check is a separate screening product with its own consent, provider, disclosures, and status label. Never use "background checked" as a synonym for "Verified Badge."
+
+## Free, invitation-led model
+
+- No application fee, subscription, renewal fee, or payment to obtain or retain the badge.
+- The platform evaluates eligible accounts automatically and sends an in-app/email invitation when the account appears ready to apply.
+- The user chooses whether to submit an application. An invitation is not an approval or guarantee.
+- Offer a configurable, one-time wallet-purchase incentive after approval (recommended starting point: 10% off the first wallet purchase, capped at $5 and expiring after 14 days). This is a marketplace activation incentive, not a badge fee or a paid trust tier. Clearly disclose the terms and prevent duplicate redemption.
+- Existing paid badge applications must be reviewed for fair treatment and refunded/credited under an approved transition plan; do not silently convert paid applications into a free application without resolving prior charges.
+
+## Autonomous AI verification
+
+The intended default is end-to-end automated review. Staff should not routinely approve applications.
+
+1. **Evidence intake:** collect only the information necessary for the published checklist. Explain the purpose, vendor involvement, retention, and any biometric processing before consent.
+2. **Automated checks:** use approved identity-verification services and AI-assisted document/image analysis to assess document validity, document-field consistency, liveness/provider results, account/contact control, profile completeness, work samples, and consistency between claims and submitted evidence.
+3. **Decision:** approve automatically only when all required checks pass with sufficiently high confidence and no disqualifying risk signal exists. A verified result must be based on evidence and provider results, not an AI guess.
+4. **Uncertain or failed checks:** return a denial / "unable to verify" result with a plain-language reason, the specific evidence that needs correction, and a clear appeal action. Do not label uncertainty as fraud or misconduct. The user may request review by a live agent; that appeal is the exception that enters a human queue.
+5. **Auditability:** store decision status, rule/model and provider versions, evidence references (not unnecessary raw copies), timestamps, confidence/threshold outcomes, reason codes, and appeal outcome. Provide an internal audit trail and a user-accessible explanation.
+6. **Rechecks:** rerun relevant automated checks on material account changes, reported compromise, expiry, or credible risk events. Notify users of suspension/expiry and provide an appeal path.
+
+AI must not infer or use protected traits (such as race, religion, disability, or sex), attractiveness, facial emotion, or unrelated characteristics to determine eligibility. Do not use face recognition or biometric matching unless an approved provider, explicit informed consent, privacy/legal review, and applicable-law controls are in place. Prefer provider-hosted identity/liveness checks; do not store raw ID images or biometric templates in DayLaborCrew unless a documented legal/security review specifically approves it. Provide an accessible alternative when a user cannot complete a particular image or liveness step.
+
+The AI must distinguish a failed check from missing or inconclusive evidence. "Uncertain = deny" means the badge is not granted until the user successfully appeals or supplies acceptable evidence; it must never become an unsupported accusation or an irreversible denial. Do not deny solely because a new worker lacks ratings or prior platform jobs; accept appropriate alternative work evidence such as a portfolio, reference, or skills demonstration.
 
 ## Qualification checklist
 
-An applicant must satisfy all of the following before an administrator approves the badge:
+1. **Identity evidence:** legal name and valid government-issued identity evidence, checked through an approved provider; liveness only with consent and approved safeguards.
+2. **Account control:** verified email and phone contact channel, plus account-security checks. A phone number is a private verification channel and must never be published or distributed.
+3. **Profile quality:** real profile photo, consistent name, primary service category, skills, service area, availability, and useful description.
+4. **Work evidence:** portfolio/work sample or approved alternative for new workers. Do not fabricate or imply completed jobs.
+5. **Business claims:** separately verify any claimed company, license, insurance, certification, or trade credential before displaying it as verified.
+6. **Trust and conduct:** terms/code-of-conduct acceptance and automated review of substantiated platform risk signals. Ratings alone should not automatically disqualify a new worker.
 
-1. **Identity evidence:** legal name is matched to a valid government-issued identity document and a live selfie/liveness check through an approved identity-verification provider. Prefer provider-hosted verification; do not store raw ID images or biometric templates in DayLaborCrew.
-2. **Account control:** email is verified; phone number is verified by one-time code; the applicant controls the account and has no unresolved account-takeover concern.
-3. **Profile quality:** real profile photo, consistent display/legal name, primary service category, skills, service area, availability, and a useful description.
-4. **Work evidence:** at least one portfolio/work sample, or an approved alternative for new workers (for example, a reference or practical skill demonstration). Do not fabricate or imply completed jobs.
-5. **Business claims:** if the applicant claims a company, license, insurance, certification, or trade credential, verify the specific claim separately before showing it as verified.
-6. **Trust and conduct:** accept the marketplace terms and worker code of conduct; review available platform history and unresolved serious complaints, fraud flags, or safety reports. Ratings alone should not automatically disqualify a new worker.
-7. **Human approval:** trained staff review the evidence and record a decision, reviewer, timestamp, and concise reason. Payment alone must never activate a badge.
+## AI support and contact policy
 
-Until an approved identity provider is integrated, the current manual-review workflow must be treated as an interim profile/account review only. Do not describe it publicly as completed identity verification. Keep paid sales disabled or label the feature as a pending application until the full identity step is available.
+- All routine support, help questions, how-to guidance, account navigation, FAQs, and support chats are handled by the AI assistant using approved product knowledge and account-authorized tools.
+- No public customer-support phone number and no phone-based support channel. Never expose a user's private verification phone number to another user or publish it in profiles, listings, or support content.
+- Provide in-app AI chat and a written support/contact route for cases the AI cannot resolve.
+- A user-requested live-agent review of a verification denial is supported and routed to a human appeal queue. The agent reviews the evidence and AI decision record; the appeal does not guarantee approval.
+- The AI must not invent policy, payment status, refunds, account actions, or completed work. If it cannot safely resolve a request, it should explain the limitation and create a tracked support case or direct the user to the appropriate written workflow.
+- Security incidents, credible threats, urgent safety reports, suspected account compromise, payment disputes, and legal/privacy requests require a tracked escalation path even though routine support remains AI-operated. Do not make a phone number the escalation mechanism.
 
 ## Maintaining status
 
 - Initial badge term: 12 months from approval.
-- Re-verify email and phone at renewal; repeat identity/liveness verification when the provider or risk policy requires it, and whenever a material account identity change occurs.
-- Keep the profile current: photo, trade, service area, skills, and contact details.
-- Monitor substantiated fraud, impersonation, serious safety, harassment, and repeated policy violations. Provide notice and an appeal path before revocation when safe and legally appropriate.
-- Allow staff to suspend or revoke a badge immediately for credible urgent safety or fraud concerns, with an audit trail and later review.
-- Expire the badge automatically at the end of its term unless renewed and re-approved.
-- Show the public badge only while active. Display a separate, explicit background-check label only when a distinct screening is actually completed and current.
-
-## Recommended pricing and refunds
-
-- Workers / subcontractors: **$19.99 per year** introductory price.
-- Contractors / businesses: retain the existing **$39.99 per year** proposal until pilot data supports a change.
-- Charge for the application/review process, not for guaranteed approval or placement.
-- Disclose the fee, annual term, renewal date, review criteria, expected review window, and refund policy before checkout.
-- If an application is declined, refund the badge fee in full. The current development workflow flags refunds as required for staff to process through the payment provider; automated refunds are not yet implemented.
-- Do not silently auto-renew. Require clear opt-in and advance notice until the renewal and cancellation flow is fully tested.
-- Do not sell higher trust levels or let higher payment tiers bypass the qualification checklist.
+- Re-verify contact channels at renewal; repeat identity/liveness verification when the provider or risk policy requires it, and whenever a material identity change occurs.
+- Keep profile photo, trade, service area, skills, and contact details current.
+- Suspend/revoke for substantiated fraud, impersonation, serious safety issues, or material misrepresentation. Provide notice and an appeal path when safe and legally appropriate.
+- Expire automatically at term end unless renewed and re-approved.
+- Show the public badge only while active. Display a separate background-check label only when a distinct screening is actually completed and current.
 
 ## Public wording
 
@@ -57,19 +73,16 @@ Do not use the badge as a paid ranking boost. Keep ranking, reviews, licensing/i
 
 ## Release gates
 
-Before production badge sales:
-- Integrate and test an approved identity and liveness verification provider.
-- Verify email and phone using explicit verified states, not merely the presence of contact details.
-- Complete staff review training, escalation, appeal, and refund procedures.
-- Implement automated or auditable refund processing for declined applications.
-- Obtain legal/privacy review for identity data, biometric processing, retention, worker screening, advertising claims, and renewal disclosures.
-- Test payment success, duplicate/late webhook, refund, rejection, revocation, expiry, renewal, and public badge visibility.
-- Keep badge sales disabled until payment provider approval and end-to-end tests are complete.
+Before production activation:
+- Integrate an approved identity/document/liveness provider and complete privacy, biometric, accessibility, and legal review.
+- Implement automated eligibility, decision explanations, confidence thresholds, audit records, notification/invitation, appeal routing, and human appeal tools.
+- Validate accuracy and false-positive/false-negative rates using representative, consented test data; monitor drift and provide a rollback/disable switch.
+- Ensure the model does not use protected traits or unrelated image attributes.
+- Implement AI support grounded in current product policies, with permission checks, audit logs, safe escalation, and no public support phone number.
+- Resolve legacy paid applications fairly and test the incentive against wallet accounting/idempotency rules.
+- Test approval, denial, inconclusive evidence, appeal, revocation, expiry, renewal, notification, privacy deletion/retention, and public badge visibility.
+- Keep the feature disabled until these safeguards and end-to-end tests pass.
 
-## Development release switches
+## Development controls
 
-The backend defaults both switches to false:
-- `VERIFIED_BADGE_SALES_ENABLED=false` blocks new paid badge checkout sessions.
-- `VERIFIED_BADGE_IDENTITY_REVIEW_ENABLED=false` blocks admin approval from activating badges.
-
-Do not enable either switch until the identity provider and liveness flow, staff checklist, provider-approved payment/refund flow, and operational controls described above are implemented and tested. The development UI therefore displays "Opening Soon" by default. Existing badges are not bulk changed by these switches.
+The previous paid badge checkout and payment-dependent approval design is obsolete product direction. Remove paid badge checkout and fee settings; badge application and renewal must not require payment. Do not enable automated approval until the identity provider, decision controls, appeal workflow, audit trail, privacy review, and AI support controls are implemented and tested.
