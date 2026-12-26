@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import { useLanguage } from "../contexts/LanguageContext";
 import { useWebSocket } from "../contexts/WebSocketContext";
-import { useSearchParams } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import MapComponent from "../components/MapComponent";
 import JobCard from "../components/JobCard";
@@ -60,7 +59,6 @@ export default function ContractorDashboard() {
   const { user, setUser } = useAuth();
   const { t } = useLanguage();
   const { addListener, connected } = useWebSocket();
-  const [searchParams, setSearchParams] = useSearchParams();
   const [jobs, setJobs] = useState([]);
   const [crew, setCrew] = useState([]);
   const [crewSearch, setCrewSearch] = useState({ name: "", trade: "" });
@@ -72,10 +70,7 @@ export default function ContractorDashboard() {
   const [flyToCoords, setFlyToCoords] = useState(null);
   const [selectedState, setSelectedState] = useState("");
   const [boostJob, setBoostJob] = useState(null);
-  const [verifiedFee, setVerifiedFee] = useState(39.99);
-  const [verifiedSalesEnabled, setVerifiedSalesEnabled] = useState(false);
   const [verifiedLoading, setVerifiedLoading] = useState(false);
-  const [pollingVerified, setPollingVerified] = useState(false);
   const [jobForm, setJobForm] = useState({
     title: "", description: "", task_type: "short_shift", trade: "", crew_needed: 1,
     start_time: "", end_time: "", pay_rate: "", address: "", is_emergency: false, lat: null, lng: null, city: "", state: "", images: []
@@ -109,33 +104,7 @@ export default function ContractorDashboard() {
     navigator.geolocation?.getCurrentPosition(pos => {
       setUserLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
     });
-    // Fetch verified contractor fee
-    axios.get(`${API}/payments/verified-contractor/fee`).then(r => { setVerifiedFee(r.data.fee); setVerifiedSalesEnabled(Boolean(r.data.sales_enabled)); }).catch(() => {});
   }, [fetchJobs, fetchCrew]);
-
-  // Poll verified contractor payment status when redirected back
-  useEffect(() => {
-    const sessionId = searchParams.get("verified_session_id");
-    if (!sessionId) return;
-    setPollingVerified(true);
-    let attempts = 0;
-    const poll = async () => {
-      try {
-        const res = await axios.get(`${API}/payments/verified-contractor/status/${sessionId}`);
-        if (res.data.payment_status === "paid") {
-          toast.success("Payment received. Your Verified Badge application is awaiting review.");
-          if (setUser) setUser(u => ({ ...u, verification_application_status: res.data.verification_status || "pending_review" }));
-          setPollingVerified(false);
-          setSearchParams({});
-          return;
-        }
-      } catch {}
-      attempts++;
-      if (attempts < 6) setTimeout(poll, 2000);
-      else { setPollingVerified(false); toast.error("Payment status unknown. Refresh and check your profile."); }
-    };
-    poll();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const remove = addListener(msg => {
@@ -151,13 +120,15 @@ export default function ContractorDashboard() {
     return remove;
   }, [addListener, fetchJobs]);
 
-  const startVerifiedCheckout = async () => {
+  const applyForVerifiedBadge = async () => {
     setVerifiedLoading(true);
     try {
-      const res = await axios.post(`${API}/payments/verified-contractor/create-session`, { origin_url: window.location.origin });
-      window.location.href = res.data.url;
+      const res = await axios.post(`${API}/users/verified-badge/apply`);
+      if (res.data.user && setUser) setUser(res.data.user);
+      toast.success(res.data.message || "Your free application was submitted.");
     } catch (e) {
-      toast.error(e?.response?.data?.detail || "Could not start checkout");
+      toast.error(e?.response?.data?.detail || "Could not submit your application");
+    } finally {
       setVerifiedLoading(false);
     }
   };
@@ -254,17 +225,8 @@ export default function ContractorDashboard() {
 
       <div className="max-w-[1400px] mx-auto px-4 py-4">
 
-        {/* Verified Contractor Banner */}
-        {pollingVerified && (
-          <div className="mb-4 bg-blue-50 dark:bg-blue-950 border border-[#0000FF]/30 rounded-xl p-4 flex items-center gap-3" data-testid="polling-verified-banner">
-            <Loader2 className="w-5 h-5 text-[#0000FF] animate-spin flex-shrink-0" />
-            <div>
-              <p className="font-bold text-[#050A30] dark:text-white text-sm">{t("Confirming your payment..." )}</p>
-              <p className="text-slate-500 text-xs">{t("Please wait while we verify your Verified Contractor payment." )}</p>
-            </div>
-          </div>
-        )}
-        {!pollingVerified && user?.is_verified_contractor && (
+        {/* Free Verified Badge application; approval remains identity-evidence gated */}
+        {user?.is_verified_contractor && (
           <div className="mb-4 bg-green-50 dark:bg-green-950 border border-green-300 dark:border-green-700 rounded-xl p-4 flex items-center gap-3" data-testid="verified-badge-banner">
             <CheckCircle className="w-6 h-6 text-green-500 flex-shrink-0" />
             <div>
@@ -276,29 +238,29 @@ export default function ContractorDashboard() {
               data-testid="view-verified-page-link">{t("View Page" )}</a>
           </div>
         )}
-        {!pollingVerified && !user?.is_verified_contractor && user?.verification_application_status === "pending_review" && (
+        {!user?.is_verified_contractor && user?.verification_application_status === "pending_review" && (
           <div className="mb-4 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl p-4 flex items-center gap-3" data-testid="verified-application-pending">
             <Shield className="w-6 h-6 text-amber-600" />
             <div>
               <p className="font-bold text-amber-800 dark:text-amber-200">{t("Your Verified Badge application is under review")}</p>
-              <p className="text-xs text-amber-700 dark:text-amber-300">{t("Payment is confirmed. Your badge will appear only after DayLaborCrew completes its review. This is not a background check.")}</p>
+              <p className="text-xs text-amber-700 dark:text-amber-300">{t("Your free application is recorded. Identity verification must be completed before approval. This is not a background check.")}</p>
             </div>
           </div>
         )}
-        {!pollingVerified && !user?.is_verified_contractor && user?.verification_application_status !== "pending_review" && (
+        {!user?.is_verified_contractor && user?.verification_application_status !== "pending_review" && (
           <div className="mb-4 bg-gradient-to-r from-[#050A30] to-[#0000FF] rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center gap-4" data-testid="get-verified-banner">
             <div className="flex items-center gap-3 flex-1">
               <Shield className="w-8 h-8 text-white flex-shrink-0" />
               <div>
                 <p className="font-extrabold text-white" style={{ fontFamily: "Manrope, sans-serif" }}>{t("Get your Verified Badge")}</p>
-                <p className="text-blue-200 text-xs">{t("Apply for a DayLaborCrew Verified Badge. We review your account and profile before the badge appears; payment does not guarantee approval.")}</p>
+                <p className="text-blue-200 text-xs">{t("Apply at no cost. Identity and profile verification are required before the badge appears. This is not a background check.")}</p>
               </div>
             </div>
-            <button onClick={startVerifiedCheckout} disabled={verifiedLoading || !verifiedSalesEnabled}
+            <button onClick={applyForVerifiedBadge} disabled={verifiedLoading}
               className="flex items-center gap-2 bg-white text-[#0000FF] px-5 py-2.5 rounded-xl font-extrabold text-sm hover:bg-blue-50 transition-colors disabled:opacity-70 flex-shrink-0"
               data-testid="get-verified-btn">
               {verifiedLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
-              {verifiedLoading ? "Loading..." : verifiedSalesEnabled ? `${t("Apply for Verified Badge")} — ${verifiedFee}` : t("Verified Badge — Opening Soon")}
+              {verifiedLoading ? t("Submitting...") : t("Apply for Free")}
             </button>
           </div>
         )}
