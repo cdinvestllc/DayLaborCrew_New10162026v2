@@ -4,9 +4,12 @@ import { useAuth } from "../contexts/AuthContext";
 import ServiceCatalogPicker from "../components/ServiceCatalogPicker";
 import { toast } from "sonner";
 import axios from "axios";
-import { Eye, EyeOff, Briefcase, Users, ArrowLeft, CheckCircle } from "lucide-react";
+import { requestFacebookAccessToken } from "../lib/facebookAuth";
+import { Eye, EyeOff, Briefcase, Users, ArrowLeft, CheckCircle, Facebook } from "lucide-react";
 
 const API = `${import.meta.env.REACT_APP_BACKEND_URL}/api`;
+const FACEBOOK_APP_ID = import.meta.env.VITE_FACEBOOK_APP_ID || import.meta.env.REACT_APP_FACEBOOK_APP_ID || "";
+const FACEBOOK_GRAPH_API_VERSION = import.meta.env.VITE_FACEBOOK_GRAPH_API_VERSION || "v27.0";
 const HERO_BG = "https://images.unsplash.com/photo-1693478501743-799eefbc0ecd?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA4Mzl8MHwxfHNlYXJjaHwxfHxjb25zdHJ1Y3Rpb24lMjBzaXRlJTIwdGVhbSUyMHdvcmtpbmd8ZW58MHx8fHwxNzczMzk4OTM5fDA&ixlib=rb-4.1.0&q=85";
 
 const passwordError = (pw) => {
@@ -19,7 +22,7 @@ const passwordError = (pw) => {
 export default function AuthPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const { login, register } = useAuth();
+  const { login, register, facebookLogin } = useAuth();
 
   const [mode, setMode] = useState(params.get("mode") || "login");
   const [role, setRole] = useState(params.get("role") || "crew");
@@ -73,6 +76,52 @@ export default function AuthPage() {
     // REMINDER: DO NOT HARDCODE THE URL, OR ADD ANY FALLBACKS OR REDIRECT URLS, THIS BREAKS THE AUTH
     const redirectUrl = window.location.origin + "/auth/callback";
     window.location.href = `https://auth.emergentagent.com/?redirect=${encodeURIComponent(redirectUrl)}`;
+  };
+
+  const navigateAfterSocialAuth = (user) => {
+    if (user.service_selection_required) {
+      navigate("/profile?complete=services", { replace: true });
+    } else if (user.role === "crew") {
+      navigate("/crew/dashboard", { replace: true });
+    } else if (user.role === "contractor") {
+      navigate("/contractor/dashboard", { replace: true });
+    } else if (["admin", "super_admin"].includes(user.role)) {
+      navigate("/admin/dashboard", { replace: true });
+    } else {
+      navigate("/", { replace: true });
+    }
+  };
+
+  const handleFacebookLogin = async () => {
+    if (mode === "register" && !agreedToTerms) {
+      return toast.error("You must agree to the Terms and Conditions to register.");
+    }
+    if (mode === "register" && selectedServiceIds.length === 0) {
+      return toast.error("Choose at least one service from the Service Catalog.");
+    }
+
+    setLoading(true);
+    try {
+      const accessToken = await requestFacebookAccessToken(FACEBOOK_APP_ID, FACEBOOK_GRAPH_API_VERSION);
+      const options = mode === "register" ? {
+        mode: "register",
+        role,
+        phone: form.phone,
+        company_name: role === "contractor" ? form.company_name : "",
+        referral_code_used: form.referral_code_used,
+        service_ids: selectedServiceIds,
+        primary_service_id: primaryServiceId || selectedServiceIds[0],
+        agreed_to_terms: agreedToTerms,
+      } : { mode: "login" };
+      const user = await facebookLogin(accessToken, options);
+      toast.success(mode === "register" ? `Welcome to DayLaborCrew, ${user.name}!` : `Welcome back, ${user.name}!`);
+      navigateAfterSocialAuth(user);
+    } catch (err) {
+      const message = err?.response?.data?.detail || err?.message || "Facebook sign-in failed. Please try again.";
+      toast.error(message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleForgotPassword = async (e) => {
@@ -314,6 +363,15 @@ export default function AuthPage() {
               <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
             </svg>
             Continue with Google
+          </button>
+
+          {/* Facebook sign-in and sign-up. New accounts reuse the selected role and Service Catalog choices below. */}
+          <button onClick={handleFacebookLogin}
+            disabled={loading}
+            className="w-full flex items-center justify-center gap-3 border-2 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 font-semibold text-sm text-[#050A30] dark:text-white hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors mb-4 disabled:opacity-60"
+            data-testid="facebook-login-btn">
+            <Facebook className="w-5 h-5 text-[#1877F2]" fill="currentColor" />
+            {mode === "register" ? "Sign up with Facebook" : "Continue with Facebook"}
           </button>
 
           <div className="flex items-center gap-3 mb-4">
