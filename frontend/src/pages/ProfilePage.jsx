@@ -10,6 +10,7 @@ import { Camera, Star, Gift, Copy, Check, Edit2, Save, MapPin, Phone, Briefcase,
 import SafeImage from "../components/SafeImage";
 import { resolveImageUrl } from "../lib/media";
 import ServiceCatalogPicker from "../components/ServiceCatalogPicker";
+import { useSearchParams } from "react-router-dom";
 
 const API = `${import.meta.env.REACT_APP_BACKEND_URL}/api`;
 
@@ -99,6 +100,8 @@ function MessagesPanel({ user }) {
 
 export default function ProfilePage() {
   const { user, refreshUser, updateUser } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const completingServiceSelection = searchParams.get("complete") === "services" || Boolean(user?.service_selection_required);
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({});
   const [ratings, setRatings] = useState([]);
@@ -129,6 +132,10 @@ export default function ProfilePage() {
       setReferralInfo(res.data);
     } catch { }
   }, []);
+
+  useEffect(() => {
+    if (completingServiceSelection) setEditing(true);
+  }, [completingServiceSelection]);
 
   useEffect(() => {
     axios.get(`${API}/public/services`)
@@ -189,6 +196,9 @@ export default function ProfilePage() {
       const res = await axios.put(`${API}/users/profile`, payload);
       updateUser(res.data);
       setEditing(false);
+      if (searchParams.get("complete") === "services" || res.data?.service_selection_required === false) {
+        setSearchParams({}, { replace: true });
+      }
       toast.success("Profile updated!");
     } catch (e) {
       console.error("Profile save failed:", e?.response?.data || e);
@@ -389,7 +399,7 @@ export default function ProfilePage() {
                 <h3 className="font-bold text-[#050A30] dark:text-white text-lg" style={{ fontFamily: "Manrope, sans-serif" }}>Profile Information</h3>
                 {editing ? (
                   <div className="flex gap-2">
-                    <button onClick={() => setEditing(false)} className="px-3 py-1.5 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-semibold text-slate-500">Cancel</button>
+                    {!completingServiceSelection && <button onClick={() => setEditing(false)} className="px-3 py-1.5 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-semibold text-slate-500">Cancel</button>}
                     <button onClick={saveProfile} disabled={loading} className="px-3 py-1.5 bg-[#0000FF] text-white rounded-lg text-sm font-semibold flex items-center gap-1 hover:bg-blue-700" data-testid="save-profile-btn">
                       <Save className="w-4 h-4" /> {loading ? "Saving..." : "Save"}
                     </button>
@@ -401,6 +411,12 @@ export default function ProfilePage() {
                 )}
               </div>
 
+              {completingServiceSelection && (
+                <div className="mb-4 rounded-xl border border-blue-200 bg-blue-50 dark:bg-blue-950/40 dark:border-blue-900 p-4" data-testid="required-service-selection">
+                  <p className="font-semibold text-sm text-[#050A30] dark:text-white">Complete your worker profile</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">Choose at least one service from the Service Catalog before continuing. Your selected services will populate your skills and trades.</p>
+                </div>
+              )}
               {editing ? (
                 <div className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
