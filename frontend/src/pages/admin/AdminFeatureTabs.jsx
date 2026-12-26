@@ -1451,7 +1451,7 @@ function VerifiedContractorsAdminSection() {
 
   const reviewWorker = async (worker, approve) => {
     const note = approve ? "Identity/contact and profile review completed by admin." : window.prompt("Reason for rejection (a refund is required):", "") || "";
-    if (approve && !window.confirm("Confirm that you checked the applicant identity evidence, verified reachable contact details, reviewed profile completeness and work examples, and checked for policy or safety concerns. Payment alone is not a qualification.")) return;
+    if (approve && !window.confirm("Confirm that you reviewed the applicant's account, reachable contact details, profile completeness and work examples, and checked for policy or safety concerns. Do not claim government-ID identity verification until the approved identity provider is enabled. Payment alone is not a qualification.")) return;
     if (!approve && !window.confirm("Reject this application? A refund must be processed separately through the payment provider.")) return;
     try {
       await axios.put(`${API}/admin/verified-workers/${worker.id}`, { is_verified_worker: approve, review_note: note, review_attestation: approve });
