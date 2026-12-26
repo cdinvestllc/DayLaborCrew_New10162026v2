@@ -51,6 +51,7 @@ from routes.payment_routes import router as payment_router
 from routes.ws_routes import router as ws_router
 from routes.public_routes import router as public_router
 from routes.advertiser_routes import router as advertiser_router
+from routes.ai_operations_routes import router as ai_operations_router
 
 # Register routes
 api_router.include_router(auth_router, prefix="/auth", tags=["auth"])
@@ -60,6 +61,7 @@ api_router.include_router(admin_router, prefix="/admin", tags=["admin"])
 api_router.include_router(payment_router, prefix="/payments", tags=["payments"])
 api_router.include_router(public_router, prefix="/public", tags=["public"])
 api_router.include_router(advertiser_router, prefix="/advertisers", tags=["advertisers"])
+api_router.include_router(ai_operations_router, prefix="/ai", tags=["AI operations"])
 api_router.include_router(ws_router)
 
 @api_router.get("/")
@@ -149,6 +151,14 @@ async def startup_event():
         await db.jobs.create_index("created_at")
         await db.admin_activity_log.create_index("timestamp")
         await db.admin_activity_log.create_index("admin_id")
+        await db.support_cases.create_index([("user_id", 1), ("created_at", -1)])
+        await db.support_cases.create_index("status")
+        await db.support_cases.create_index(
+            [("user_id", 1), ("idempotency_key", 1)], unique=True,
+            partialFilterExpression={"idempotency_key": {"$type": "string"}},
+        )
+        await db.ai_operations_audit.create_index("created_at")
+        await db.ai_operations_audit.create_index([("actor_id", 1), ("created_at", -1)])
         logger.info("Database indexes created")
     except Exception as e:
         logger.warning(f"Index creation: {e}")
