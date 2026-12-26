@@ -695,7 +695,7 @@ export default function CrewDashboard() {
                 {selectedJob.end_time && <div className="flex justify-between"><span className="text-slate-500">End:</span><span>{new Date(selectedJob.end_time).toLocaleString()}</span></div>}
               </div>
               <div className="flex gap-2">
-                {selectedJob.status === "open" && !acceptedIds.includes(selectedJob.id) && !hasTimeOverlap(selectedJob) && (
+                {selectedJob.status === "open" && !acceptedIds.includes(selectedJob.id) && !selectedJob.has_applied && !hasTimeOverlap(selectedJob) && (
                   <button
                     onClick={() => { acceptJob(selectedJob.id); setSelectedJob(null); }}
                     className="flex-1 bg-[#0000FF] text-white py-3 rounded-xl font-bold hover:bg-blue-700 transition-colors"
