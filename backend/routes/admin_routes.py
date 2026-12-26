@@ -10,7 +10,7 @@ from models import (
     MessageCreate, MessageReply, CouponCreate
 )
 from typing import Optional
-from utils.service_catalog import ensure_service_catalog, next_service_number, slugify_service
+from utils.service_catalog import ensure_service_catalog, next_service_number, slugify_service, build_service_lookup, service_fee_snapshot
 import uuid
 import logging
 import csv
@@ -673,6 +673,9 @@ async def export_users_json(admin: dict = Depends(require_super_admin)):
 async def import_users_csv(request: Request, admin: dict = Depends(require_super_admin)):
     import secrets
     from auth import hash_password, validate_password_strength
+    await ensure_service_catalog()
+    catalog = await db.service_catalog.find({"is_active": True}, {"_id": 0}).to_list(1000)
+    _, catalog_by_name = build_service_lookup(catalog)
     form = await request.form()
     file = form.get("file")
     if not file:
@@ -701,6 +704,15 @@ async def import_users_csv(request: Request, admin: dict = Depends(require_super
             if validate_password_strength(password):
                 password = secrets.token_urlsafe(24)  # unusable until the user resets it
             code = ''.join(random.choices(string.ascii_uppercase + string.digits, k=8))
+            legacy_trade = (row.get("trade") or "").strip()
+            primary_service = catalog_by_name.get(slugify_service(legacy_trade))
+            selected_services = [primary_service] if primary_service else []
+            if primary_service and role == "crew":
+                general_labor = catalog_by_name.get(slugify_service("General Labor"))
+                if general_labor and general_labor["id"] != primary_service["id"]:
+                    selected_services.append(general_labor)
+            service_ids = [item["id"] for item in selected_services]
+            primary_service_id = primary_service["id"] if primary_service else None
             user_doc = {
                 "id": str(uuid.uuid4()),
                 "email": email,
@@ -713,8 +725,13 @@ async def import_users_csv(request: Request, admin: dict = Depends(require_super
                 "trial_start_date": now,
                 "subscription_status": "trial",
                 "points": 50, "referral_code": code,
-                "bio": "", "trade": row.get("trade", ""),
-                "skills": [], "profile_photo": None,
+                "bio": "",
+                "trade": primary_service["name"] if primary_service else "",
+                "skills": [item["name"] for item in selected_services],
+                "service_ids": service_ids,
+                "primary_service_id": primary_service_id,
+                "legacy_service_labels": [legacy_trade] if legacy_trade and not primary_service else [],
+                "profile_photo": None,
                 "availability": True, "location": None,
                 "rating": 0.0, "rating_count": 0, "jobs_completed": 0,
                 "company_name": row.get("company_name", ""),
@@ -738,7 +755,18 @@ async def seed_data(request: Request, admin: dict = Depends(require_super_admin)
     from datetime import datetime, timezone, timedelta
 
     now = datetime.now(timezone.utc)
-    trades_list = ["Carpentry", "Electrical", "Plumbing", "Painting", "General Labor"]
+    await ensure_service_catalog()
+    catalog = await db.service_catalog.find({"is_active": True}, {"_id": 0}).to_list(1000)
+    catalog_by_id, catalog_by_name = build_service_lookup(catalog)
+    preferred_seed_names = ["Carpentry", "Electrical", "Plumbing", "Painting", "General Labor"]
+    seed_services = [catalog_by_name[slugify_service(name)] for name in preferred_seed_names
+                     if slugify_service(name) in catalog_by_name]
+    if not seed_services:
+        seed_services = catalog[:5]
+    if not seed_services:
+        raise HTTPException(status_code=409, detail="Service Catalog is empty; add an active service before seeding test data")
+    trades_list = [service["name"] for service in seed_services]
+    general_labor_service = catalog_by_name.get(slugify_service("General Labor"))
     seed_users = []
     seed_jobs = []
 
@@ -764,9 +792,11 @@ async def seed_data(request: Request, admin: dict = Depends(require_super_admin)
                 "subscription_plan": None, "subscription_end": None,
                 "points": random.randint(50, 500),
                 "referral_code": code, "referred_by": None,
-                "bio": f"Experienced {trades_list[i-1]} worker",
-                "trade": trades_list[i-1],
-                "skills": [trades_list[i-1], "General Labor"],
+                "bio": f"Experienced {trades_list[(i-1) % len(trades_list)]} worker",
+                "trade": trades_list[(i-1) % len(trades_list)],
+                "skills": [trades_list[(i-1) % len(trades_list)]] + (["General Labor"] if general_labor_service and trades_list[(i-1) % len(trades_list)] != "General Labor" else []),
+                "service_ids": [seed_services[(i-1) % len(seed_services)]["id"]] + ([general_labor_service["id"]] if general_labor_service and seed_services[(i-1) % len(seed_services)]["id"] != general_labor_service["id"] else []),
+                "primary_service_id": seed_services[(i-1) % len(seed_services)]["id"],
                 "profile_photo": None, "availability": True,
                 "location": {"lat": 25.7617 + random.uniform(-0.1, 0.1), "lng": -80.1918 + random.uniform(-0.1, 0.1), "city": "Miami"},
                 "rating": round(random.uniform(3.5, 5.0), 1),
@@ -826,6 +856,8 @@ async def seed_data(request: Request, admin: dict = Depends(require_super_admin)
                 "title": f"Seed Job {i+1}: {trade} Work",
                 "description": f"Need experienced {trade} workers for a project.",
                 "trade": trade,
+                **{key: value for key, value in service_fee_snapshot(catalog_by_name[slugify_service(trade)]).items()
+                   if key not in ("currency",)},
                 "crew_needed": random.randint(1, 4),
                 "crew_accepted": [],
                 "start_time": (now + timedelta(days=random.randint(1, 10))).isoformat(),
