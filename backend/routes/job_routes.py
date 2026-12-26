@@ -48,7 +48,8 @@ async def create_job(
 
     # The trade must be present in the active service catalog; this prevents
     # paid listings from bypassing marketplace categories.
-    catalog_trade = await db.trades.find_one({"name": data.trade, "is_active": True}, {"_id": 1})
+    catalog_names = [data.trade, "Concrete/Masonry"] if data.trade == "Masonry" else [data.trade]
+    catalog_trade = await db.trades.find_one({"name": {"$in": catalog_names}, "is_active": {"$ne": False}}, {"_id": 1})
     if not catalog_trade:
         raise HTTPException(status_code=400, detail="Choose an active service category")
 
