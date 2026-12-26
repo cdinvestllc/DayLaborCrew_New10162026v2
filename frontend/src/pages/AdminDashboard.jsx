@@ -20,7 +20,7 @@ const API = `${import.meta.env.REACT_APP_BACKEND_URL}/api`;
 
 const AdminOverviewCharts = React.lazy(() => import("./admin/AdminOverviewCharts"));
 const JobsTab = React.lazy(() => import("./admin/AdminFeatureTabs").then(m => ({ default: m.JobsTab })));
-const TradesTab = React.lazy(() => import("./admin/AdminFeatureTabs").then(m => ({ default: m.TradesTab })));
+const ServiceCatalogTab = React.lazy(() => import("./admin/AdminFeatureTabs").then(m => ({ default: m.ServiceCatalogTab })));
 const CMSTab = React.lazy(() => import("./admin/AdminFeatureTabs").then(m => ({ default: m.CMSTab })));
 const AdsTab = React.lazy(() => import("./admin/AdminFeatureTabs").then(m => ({ default: m.AdsTab })));
 const BulkEmailTab = React.lazy(() => import("./admin/AdminFeatureTabs").then(m => ({ default: m.BulkEmailTab })));
@@ -40,7 +40,7 @@ const ADMIN_TABS = [
   { id: "Users", label: "Users", icon: Users },
   { id: "Jobs", label: "Jobs", icon: Briefcase },
   { id: "Payments", label: "Payments", icon: DollarSign },
-  { id: "Trades", label: "Trades", icon: Tag },
+  { id: "Services", label: "Service Catalog", icon: Tag },
   { id: "CMS", label: "CMS", icon: Globe },
   { id: "Ads", label: "Ads", icon: Layers },
   { id: "Map", label: "Map Monitor", icon: Map },
@@ -477,8 +477,8 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {/* ── Trades ── */}
-        {tab === "Trades" && <React.Suspense fallback={<AdminTabLoading />}><TradesTab /></React.Suspense>}
+        {/* ── Canonical Service Catalog ── */}
+        {tab === "Services" && <React.Suspense fallback={<AdminTabLoading />}><ServiceCatalogTab /></React.Suspense>}
 
         {/* ── CMS ── */}
         {tab === "CMS" && <React.Suspense fallback={<AdminTabLoading />}><CMSTab /></React.Suspense>}
