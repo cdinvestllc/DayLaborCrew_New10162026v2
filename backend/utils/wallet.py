@@ -208,8 +208,8 @@ async def refund_wallet_debit(ledger_entry_id: str, *, reason: str,
                 )
                 remaining = await boost_requests.find(
                     {"user_id": original["user_id"], "status": "complete"},
-                    {"_id": 0, "boost_expires_at": 1},
-                ).sort("boost_expires_at", -1).to_list(1, session=session)
+                    {"_id": 0, "boost_expires_at": 1}, session=session,
+                ).sort("boost_expires_at", -1).to_list(1)
                 if users is not None:
                     if remaining and remaining[0].get("boost_expires_at"):
                         await users.update_one(
