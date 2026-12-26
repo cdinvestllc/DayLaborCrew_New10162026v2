@@ -14,6 +14,12 @@ ALLOWED_ROLES = {"crew", "contractor", "advertiser", "admin", "super_admin"}
 # Only actions explicitly listed here may be exposed to an AI orchestrator.
 # New actions must define role scope, autonomy level, and confirmation boundary.
 ACTION_POLICIES = {
+    "assistant.message": {
+        "roles": ALLOWED_ROLES,
+        "autonomy_level": "informational",
+        "scope": "self",
+        "requires_user_confirmation": False,
+    },
     "support.case.create": {
         "roles": ALLOWED_ROLES,
         "autonomy_level": "routine_reversible",
