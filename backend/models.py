@@ -179,6 +179,8 @@ class CMSUpdate(BaseModel):
 
 
 class SettingsUpdate(BaseModel):
+    profile_boost_price_cents: Optional[int] = Field(None, ge=100, le=50000)
+    profile_boost_duration_days: Optional[int] = Field(None, ge=1, le=30)
     daily_price: Optional[float] = None
     weekly_price: Optional[float] = None
     monthly_price: Optional[float] = None
