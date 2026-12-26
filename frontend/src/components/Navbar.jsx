@@ -26,14 +26,14 @@ export default function Navbar({ minimal = false }) {
     : "/admin/dashboard";
 
   return (
-    <nav className="bg-[#050A30] shadow-lg sticky top-0 z-50">
+    <nav className="site-navbar bg-[#050A30] shadow-lg sticky top-0 z-50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
+        <div className="site-navbar__inner flex items-center justify-between h-16">
           {/* Logo */}
-          <Link to="/" className="flex items-center gap-2">
+          <Link to="/" className="site-navbar__brand flex items-center gap-2">
             {uiStyle === "modern" ? <img src="/daylaborcrew-mark.svg" alt="DayLaborCrew" className="w-10 h-10 rounded-xl object-cover" /> : <div className="w-9 h-9 bg-[#0000FF] rounded-lg flex items-center justify-center"><Briefcase className="w-5 h-5 text-white" /></div>}
             <div className="hidden sm:block">
-              <div className="text-white font-extrabold text-lg leading-none" style={{ fontFamily: "Manrope, sans-serif" }}>
+              <div className="site-navbar__brand-title text-white font-extrabold text-lg leading-none" style={{ fontFamily: "Manrope, sans-serif" }}>
                 {uiStyle === "modern" ? (user?.role === "crew" ? "DayLaborCrew Daily Laborers" : "DayLaborCrew") : "TheDayLaborers"}
               </div>
               <div className="text-[#7EC8E3] text-xs">{uiStyle === "modern" ? "Work. Connect. Grow." : "A Blue Collar ME Company"}</div>
@@ -41,7 +41,7 @@ export default function Navbar({ minimal = false }) {
           </Link>
 
           {/* Desktop Nav */}
-          <div className="hidden md:flex items-center gap-2">
+          <div className="site-navbar__desktop-controls hidden md:flex items-center gap-2">
             <button
               onClick={toggleTheme}
               className="text-[#7EC8E3] hover:text-white transition-colors p-2"
