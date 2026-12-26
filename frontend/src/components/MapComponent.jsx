@@ -276,10 +276,16 @@ function LeafletFallbackMap({
 
     if (userPoint) fittedPoints.push([userPoint[1], userPoint[0]]);
     if (!autoFitRef.current && !userPoint && fittedPoints.length) {
-      const bounds = L.latLngBounds(fittedPoints);
-      if (bounds.isValid()) {
-        map.fitBounds(bounds, { padding: [48, 48], maxZoom: 12, animate: false });
+      const uniquePoints = Array.from(new Map(fittedPoints.map(point => [point.join(","), point])).values());
+      if (uniquePoints.length === 1) {
+        map.setView(uniquePoints[0], 11, { animate: false });
         autoFitRef.current = true;
+      } else if (uniquePoints.length > 1) {
+        const bounds = L.latLngBounds(uniquePoints);
+        if (bounds.isValid()) {
+          map.fitBounds(bounds, { padding: [48, 48], maxZoom: 12, animate: false });
+          autoFitRef.current = true;
+        }
       }
     }
     onMarkerStats?.({
@@ -450,8 +456,15 @@ export default function MapComponent({
           });
 
           // Tile/source failures should not discard working marker interactions.
-          // Only a failure before any source exists is treated as renderer startup failure.
-          if (e?.error?.status === 429 || e?.sourceId || e?.tile || e?.sourceDataType) return;
+          // A map object exists at this point, so allow marker overlays to render
+          // even if the remote basemap is unavailable.
+          if (e?.error?.status === 429 || e?.sourceId || e?.tile || e?.sourceDataType) {
+            if (!didLoad && !disposed) {
+              setMapReady(true);
+              requestAnimationFrame(() => { if (!disposed) map.resize(); });
+            }
+            return;
+          }
           if (!disposed && !didLoad && !fallbackStartedRef.current) {
             fallbackStartedRef.current = true;
             console.error("MapLibre renderer startup failed; trying Leaflet controls", e?.error || e);
@@ -581,10 +594,16 @@ export default function MapComponent({
     // a later user-location or manual map movement.
     if (userLngLat) fittedPoints.push(userLngLat);
     if (!autoFitRef.current && fittedPoints.length && !userLngLat) {
-      const bounds = new mapApiRef.current.LngLatBounds();
-      fittedPoints.forEach(point => bounds.extend(point));
-      map.fitBounds(bounds, { padding: 64, maxZoom: 12, duration: 0 });
-      autoFitRef.current = true;
+      const uniquePoints = Array.from(new Map(fittedPoints.map(point => [point.join(","), point])).values());
+      if (uniquePoints.length === 1) {
+        map.flyTo({ center: uniquePoints[0], zoom: 11, duration: 0 });
+        autoFitRef.current = true;
+      } else if (uniquePoints.length > 1) {
+        const bounds = new mapApiRef.current.LngLatBounds();
+        uniquePoints.forEach(point => bounds.extend(point));
+        map.fitBounds(bounds, { padding: 64, maxZoom: 12, duration: 0 });
+        autoFitRef.current = true;
+      }
     }
     reportMarkerStats({
       jobs: visibleJobCount,
@@ -619,8 +638,13 @@ export default function MapComponent({
               Loading street map…
             </div>
           )}
+          {basemapError && !mapReady && (
+            <div className="absolute inset-x-3 bottom-3 z-20 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 shadow dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100" role="status" data-testid="map-basemap-error">
+              Street map is having trouble loading: {basemapError}. Job pins will appear when map initialization is ready.
+            </div>
+          )}
           {mapReady && (
-            <div className="absolute left-3 top-3 z-10 max-w-[84%] rounded-md bg-white/95 px-2 py-1 text-[11px] text-slate-700 shadow dark:bg-slate-900/95 dark:text-slate-200" data-testid="map-status" aria-live="polite">
+            <div className="absolute left-3 top-3 z-10 max-w-[86%] rounded-md bg-white/95 px-2 py-1 text-[11px] leading-relaxed text-slate-700 shadow dark:bg-slate-900/95 dark:text-slate-200" data-testid="map-status" aria-live="polite">
               {basemapError ? `Street tiles issue: ${basemapError}` : "Street map loaded"}
               {" · "}{markerStats.jobs} job pins · {markerStats.crew} crew pins
               {markerStats.unlocatedJobs > 0 ? ` · ${markerStats.unlocatedJobs} jobs missing coordinates` : ""}
