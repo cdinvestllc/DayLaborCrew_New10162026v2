@@ -117,6 +117,7 @@ export default function MapComponent({
   const mapApiRef = useRef(null);
   const markersRef = useRef([]);
   const [mapReady, setMapReady] = useState(false);
+  const [mapError, setMapError] = useState("");
   const prevFlyTo = useRef(null);
 
   // Center map on user location
@@ -142,7 +143,9 @@ export default function MapComponent({
 
     const initializeMap = async () => {
       try {
+        setMapError("");
         const mapApi = await import("./maps/maplibreEngine");
+        if (typeof mapApi.Map !== "function") throw new Error("MapLibre renderer is unavailable");
         if (disposed || !mapContainer.current || mapRef.current) return;
 
         mapApiRef.current = mapApi;
@@ -170,14 +173,24 @@ export default function MapComponent({
         map.on("load", () => {
           if (disposed) return;
           setMapReady(true);
-          map.resize();
+          setMapError("");
+          // The dashboard grid can finish sizing after MapLibre initializes.
+          requestAnimationFrame(() => { if (!disposed) map.resize(); });
         });
         map.on("error", (e) => {
-          // suppress tile errors (OSM throttle)
+          // OSM can throttle individual tiles; keep the map usable in that case.
           if (e?.error?.status === 429) return;
+          if (!disposed && !mapReady) {
+            const detail = e?.error?.message || "Map tiles could not be loaded";
+            console.error("MapLibre reported an initialization error", e?.error || e);
+            setMapError(detail);
+          }
         });
       } catch (error) {
-        if (!disposed) console.error("Map failed to load", error);
+        if (!disposed) {
+          console.error("Map failed to load", error);
+          setMapError(error?.message || "Map could not be initialized in this browser");
+        }
       }
     };
 
@@ -282,6 +295,17 @@ export default function MapComponent({
     <div style={{ height, width: "100%", position: "relative" }}
       className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 shadow-inner">
       <div ref={mapContainer} style={{ height: "100%", width: "100%" }} />
+
+      {!mapReady && !mapError && (
+        <div className="absolute inset-0 flex items-center justify-center bg-slate-100/90 dark:bg-slate-900/90 text-sm text-slate-600 dark:text-slate-300" role="status" data-testid="map-loading">
+          Loading map…
+        </div>
+      )}
+      {mapError && (
+        <div className="absolute inset-x-3 top-3 z-20 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 shadow dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100" role="alert" data-testid="map-error">
+          <strong>Map unavailable.</strong> {mapError}. You can switch to List to view available jobs.
+        </div>
+      )}
 
       {/* Center map button */}
       {mapReady && (
