@@ -100,13 +100,13 @@ export default function JobCard({ job, onAccept, onStart, onComplete, onVerify, 
 
       {/* Actions */}
       <div className="flex gap-2 flex-wrap">
-        {isCrew && job.status === "open" && !isAccepted && (
+        {isCrew && job.status === "open" && !isAccepted && !job.has_applied && (
           <button
             onClick={() => onAccept?.(job.id)}
             className="flex-1 bg-[#0000FF] text-white font-bold py-2 px-4 rounded-lg text-sm hover:bg-blue-700 transition-colors"
             data-testid={`accept-job-${job.id}`}
           >
-            Apply & Accept — $2.50
+            Apply — $2.50
           </button>
         )}
         {isCrew && isAccepted && job.status === "in_progress" && (
@@ -121,6 +121,11 @@ export default function JobCard({ job, onAccept, onStart, onComplete, onVerify, 
         {isCrew && isAccepted && (
           <span className="flex items-center gap-1 text-xs text-emerald-600 font-semibold px-2">
             <CheckCircle className="w-4 h-4" /> Accepted
+          </span>
+        )}
+        {isCrew && job.has_applied && !isAccepted && (
+          <span className="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-300 font-semibold px-2">
+            <CheckCircle className="w-4 h-4" /> Application submitted
           </span>
         )}
         {isContractor && job.status === "fulfilled" && (
