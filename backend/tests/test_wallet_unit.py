@@ -51,7 +51,13 @@ def fake_wallet(monkeypatch, balance):
     from utils import wallet
     accounts = Collection([{"user_id": "worker", "balance_cents": balance}])
     ledger = Collection()
-    monkeypatch.setattr(wallet, "db", types.SimpleNamespace(wallet_accounts=accounts, wallet_ledger=ledger))
+    applications = Collection()
+    jobs = Collection()
+    refund_audit = Collection()
+    monkeypatch.setattr(wallet, "db", types.SimpleNamespace(
+        wallet_accounts=accounts, wallet_ledger=ledger, job_applications=applications,
+        jobs=jobs, wallet_refund_audit=refund_audit,
+    ))
     monkeypatch.setattr(wallet, "client", FakeClient())
     return wallet, accounts, ledger
 
@@ -95,8 +101,12 @@ def test_wallet_refund_is_idempotent_and_reverses_one_debit(monkeypatch):
         "worker", 250, purpose="job_application", reference_id="job-1",
         idempotency_key="request-refund-1",
     ))
+    wallet.db.job_applications.docs.append({
+        "job_id": "job-1", "crew_id": "worker", "payment_ledger_id": debit["id"],
+        "status": "submitted",
+    })
     first = asyncio.run(wallet.refund_wallet_debit(
-        debit["id"], reason="Invalid job", idempotency_key="refund-request-1",
+        debit["id"], reason="Invalid job", idempotency_key="refund-request-1", actor_id="admin",
     ))
     second = asyncio.run(wallet.refund_wallet_debit(
         debit["id"], reason="Invalid job", idempotency_key="refund-request-1",
@@ -104,3 +114,5 @@ def test_wallet_refund_is_idempotent_and_reverses_one_debit(monkeypatch):
     assert first["id"] == second["id"]
     assert accounts.docs[0]["balance_cents"] == 500
     assert len([entry for entry in ledger.docs if entry["entry_type"] == "refund"]) == 1
+    assert wallet.db.job_applications.docs[0]["status"] == "refunded"
+    assert wallet.db.wallet_refund_audit.docs[0]["actor_id"] == "admin"
