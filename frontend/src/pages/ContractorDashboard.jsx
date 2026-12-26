@@ -298,7 +298,7 @@ export default function ContractorDashboard() {
               className="flex items-center gap-2 bg-white text-[#0000FF] px-5 py-2.5 rounded-xl font-extrabold text-sm hover:bg-blue-50 transition-colors disabled:opacity-70 flex-shrink-0"
               data-testid="get-verified-btn">
               {verifiedLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
-              {verifiedLoading ? "Loading..." : verifiedSalesEnabled ? `Apply for Verified Badge — ${verifiedFee}` : "Verified Badge — Opening Soon"}
+              {verifiedLoading ? "Loading..." : verifiedSalesEnabled ? `Apply for Verified Badge — $${verifiedFee}` : "Verified Badge — Opening Soon"}
             </button>
           </div>
         )}
