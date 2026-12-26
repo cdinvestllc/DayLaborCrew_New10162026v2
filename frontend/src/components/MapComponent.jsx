@@ -3,19 +3,9 @@ import { Navigation } from "lucide-react";
 import { resolveImageUrl, toLngLat, initials } from "../lib/media";
 import "leaflet/dist/leaflet.css";
 
-// Free OSM raster tiles — no API key required
-const OSM_STYLE = {
-  version: 8,
-  sources: {
-    osm: {
-      type: "raster",
-      tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
-      tileSize: 256,
-      attribution: "© <a href='https://www.openstreetmap.org/copyright' target='_blank'>OpenStreetMap</a> contributors",
-    },
-  },
-  layers: [{ id: "osm-tiles", type: "raster", source: "osm", minzoom: 0, maxzoom: 19 }],
-};
+// OpenFreeMap's public vector style avoids directly hotlinking the volunteer OSM raster tile host.
+// Attribution is supplied by the style and displayed by MapLibre.
+const MAP_STYLE = "https://tiles.openfreemap.org/styles/positron";
 
 const US_CENTER = [-95.7129, 37.0902];
 
@@ -142,7 +132,7 @@ function LeafletFallbackMap({
           center ? 11 : 4
         );
 
-        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
           maxZoom: 19,
           attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors',
         }).addTo(map);
@@ -337,7 +327,7 @@ export default function MapComponent({
         mapApiRef.current = mapApi;
         const map = new mapApi.Map({
           container: mapContainer.current,
-          style: OSM_STYLE,
+          style: MAP_STYLE,
           center: toLngLat(userLocation) || US_CENTER,
           zoom: toLngLat(userLocation) ? 11 : 4,
           maxBounds: [[-180, -85], [180, 85]],
