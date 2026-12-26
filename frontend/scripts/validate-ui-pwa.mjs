@@ -39,6 +39,8 @@ const packageConfig = JSON.parse(read("package.json"));
 const lockPackages = JSON.parse(read("package-lock.json")).packages || {};
 const maplibreLock = lockPackages["node_modules/maplibre-gl"];
 const maplibreLeafletLock = lockPackages["node_modules/@maplibre/maplibre-gl-leaflet"];
+const dateFnsLock = lockPackages["node_modules/date-fns"];
+const reactDayPickerLock = lockPackages["node_modules/react-day-picker"];
 
 check("Theme provider wraps application", /<ThemeProvider>[\s\S]*<LanguageProvider>[\s\S]*<AuthProvider>/.test(app));
 check("Public landing route exists", /path="\/"[\s\S]*LandingPage/.test(app));
@@ -51,6 +53,7 @@ check("Crew dashboard uses shared navigation, translations, and map component", 
 check("Contractor dashboard uses shared navigation and map component", /<Navbar/.test(contractor) && /MapComponent/.test(contractor));
 check("MapLibre and Leaflet fallback both use OpenFreeMap vector tiles, not the blocked OSM raster host", mapComponent.includes("https://tiles.openfreemap.org/styles/positron") && mapComponent.includes('import("@maplibre/maplibre-gl-leaflet")') && mapComponent.includes("maplibreGL({") && mapComponent.includes("vectorLayer.addTo(map)") && !mapComponent.includes("tile.openstreetmap.org") && packageConfig.dependencies?.["@maplibre/maplibre-gl-leaflet"] === "^0.1.4" && maplibreLeafletLock?.version === "0.1.4");
 check("Locked MapLibre v5 uses its packaged worker without the v6-only worker import", maplibreLock?.version?.startsWith("5.") && packageConfig.dependencies?.["maplibre-gl"] === "^5.3.0" && !maplibreEngine.includes("maplibre-gl-worker.mjs") && !maplibreEngine.includes("setWorkerUrl"));
+check("react-day-picker v8 peer requirements match the locked date-fns v3 version", packageConfig.dependencies?.["react-day-picker"] === "8.10.1" && packageConfig.dependencies?.["date-fns"] === "^3.6.0" && dateFnsLock?.version === "3.6.0" && reactDayPickerLock?.peerDependencies?.["date-fns"]?.includes("^3.0.0"));
 check("MapLibre JavaScript and CSS load only when the map nears the viewport", mapComponent.includes('import("./maps/maplibreEngine")') && maplibreEngine.includes('from "maplibre-gl"') && maplibreEngine.includes('import "maplibre-gl/dist/maplibre-gl.css"') && mapComponent.includes("new IntersectionObserver") && mapComponent.includes('rootMargin: "160px 0px"') && mapComponent.includes('typeof IntersectionObserver === "undefined"'));
 check("Admin dashboard retains shared navigation, bilingual labels, and UI fallback setting", /<Navbar/.test(admin) && /useLanguage/.test(admin) && /translate\(t.label\)/.test(admin) && /admin-ui-style-setting/.test(admin) && /uiStyle === "classic"/.test(admin));
 check("Admin secondary tabs are isolated in a lazy feature module", ["JobsTab", "TradesTab", "CMSTab", "AdsTab", "BulkEmailTab", "ActivityLogTab", "ExportTab", "CouponsTab", "AdminMessagesTab", "VerifiedContractorsAdminSection"].every(name => adminPage.includes(`React.lazy(() => import("./admin/AdminFeatureTabs").then(m => ({ default: m.${name} })))`) && adminFeatures.includes(`function ${name}(`)));
