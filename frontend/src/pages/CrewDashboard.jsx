@@ -295,10 +295,8 @@ export default function CrewDashboard() {
       await axios.post(`${API}/wallet/applications/${jobId}`, {}, {
         headers: { "Idempotency-Key": `job-application-${user.id}-${jobId}` }
       });
-      await axios.post(`${API}/jobs/${jobId}/accept`);
-      toast.success(t("Application paid and job accepted!"));
+      toast.success("Application submitted. The client can now message you about this job; payment does not guarantee hiring.");
       fetchJobs();
-      fetchMyJobs();
     } catch (e) {
       toast.error(t(e?.response?.data?.detail) || t("Failed to apply to this job"));
     }
