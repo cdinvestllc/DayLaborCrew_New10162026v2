@@ -14,6 +14,7 @@ from auth import (
     extract_token, bearer_scheme, get_current_user, limiter, log_security_event,
 )
 from utils.email_utils import send_welcome_email, send_password_reset_email
+from utils.service_catalog import ensure_service_catalog
 import os
 import logging
 
@@ -85,6 +86,24 @@ async def register(data: UserCreate, request: Request, response: Response):
     if await db.users.find_one({"email": email}):
         raise HTTPException(status_code=400, detail="Email already registered")
 
+    await ensure_service_catalog()
+    requested_service_ids = list(dict.fromkeys(data.service_ids or []))
+    if data.role == "crew" and not requested_service_ids:
+        raise HTTPException(status_code=400, detail="Choose at least one skill, trade, or service from the Service Catalog")
+    selected_services = []
+    if requested_service_ids:
+        service_docs = await db.service_catalog.find(
+            {"id": {"$in": requested_service_ids}, "is_active": True}, {"_id": 0}
+        ).to_list(100)
+        services_by_id = {item["id"]: item for item in service_docs}
+        if len(services_by_id) != len(requested_service_ids):
+            raise HTTPException(status_code=400, detail="One or more selected services are unavailable. Refresh the Service Catalog and try again.")
+        selected_services = [services_by_id[sid] for sid in requested_service_ids]
+    selected_ids = [item["id"] for item in selected_services]
+    primary_service_id = data.primary_service_id if data.primary_service_id in selected_ids else (selected_ids[0] if selected_ids else None)
+    selected_names = [item["name"] for item in selected_services]
+    primary_service_name = next((item["name"] for item in selected_services if item["id"] == primary_service_id), "")
+
     trial_days = int(os.environ.get("TRIAL_DAYS", 30))
     if data.role == "contractor":
         trial_days = int(os.environ.get("CONTRACTOR_TRIAL_DAYS", 14))
@@ -111,8 +130,10 @@ async def register(data: UserCreate, request: Request, response: Response):
         "referral_code": await unique_referral_code(),
         "referred_by": None,
         "bio": "",
-        "trade": "",
-        "skills": [],
+        "trade": primary_service_name,
+        "skills": selected_names,
+        "service_ids": selected_ids,
+        "primary_service_id": primary_service_id,
         "profile_photo": None,
         "availability": True,
         "transportation": None,
