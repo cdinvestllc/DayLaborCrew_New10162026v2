@@ -513,3 +513,46 @@ body.ui-modern section.relative.min-h-screen h1 span {
     transition-duration: .01ms !important;
   }
 }
+
+
+/* Dashboard-specific breakpoints keep sidebars inside the available canvas. */
+@media (min-width: 1200px) {
+  body.ui-modern .crew-dashboard__layout {
+    grid-template-columns: minmax(0, 2.1fr) minmax(280px, .9fr);
+    align-items: start;
+  }
+  body.ui-modern .crew-dashboard__map-column { grid-column: 1; }
+  body.ui-modern .crew-dashboard__sidebar { grid-column: 2; }
+}
+@media (max-width: 1199px) {
+  body.ui-modern .crew-dashboard__layout,
+  body.ui-modern .contractor-dashboard__layout {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  body.ui-modern .crew-dashboard__map-column,
+  body.ui-modern .crew-dashboard__sidebar,
+  body.ui-modern .contractor-dashboard__layout > * {
+    grid-column: 1 / -1 !important;
+  }
+}
+@media (max-width: 767px) {
+  body.ui-modern .crew-dashboard__header,
+  body.ui-modern .contractor-dashboard__header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+  body.ui-modern .crew-dashboard__actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  body.ui-modern .crew-dashboard__geo-controls,
+  body.ui-modern .crew-dashboard__trade-filters {
+    width: 100%;
+    align-items: stretch;
+  }
+  body.ui-modern .crew-dashboard__geo-controls > *,
+  body.ui-modern .crew-dashboard__trade-filters > * {
+    max-width: 100%;
+  }
+}
