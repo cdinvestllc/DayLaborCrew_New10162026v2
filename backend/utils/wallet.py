@@ -28,6 +28,8 @@ async def _transaction(callback):
             return await session.with_transaction(callback)
     except HTTPException:
         raise
+    except DuplicateKeyError:
+        raise
     except Exception as exc:
         # Standalone MongoDB and unsupported deployments must not silently use unsafe writes.
         raise HTTPException(
