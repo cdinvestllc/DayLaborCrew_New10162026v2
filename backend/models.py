@@ -206,8 +206,8 @@ class ServiceCatalogCreate(BaseModel):
     icon_image_url: Optional[str] = Field(None, max_length=500)
     slug: Optional[str] = Field(None, max_length=100)
     aliases: List[str] = Field(default_factory=list, max_length=50)
-    application_fee_cents: int = Field(250, ge=0, le=100000)
-    job_request_fee_cents: int = Field(750, ge=0, le=100000)
+    application_fee_cents: int = Field(250, ge=1, le=100000)
+    job_request_fee_cents: int = Field(750, ge=1, le=100000)
     is_active: bool = True
     sort_order: int = Field(100, ge=0, le=100000)
 
@@ -220,8 +220,8 @@ class ServiceCatalogUpdate(BaseModel):
     icon_image_url: Optional[str] = Field(None, max_length=500)
     slug: Optional[str] = Field(None, max_length=100)
     aliases: Optional[List[str]] = Field(None, max_length=50)
-    application_fee_cents: Optional[int] = Field(None, ge=0, le=100000)
-    job_request_fee_cents: Optional[int] = Field(None, ge=0, le=100000)
+    application_fee_cents: Optional[int] = Field(None, ge=1, le=100000)
+    job_request_fee_cents: Optional[int] = Field(None, ge=1, le=100000)
     is_active: Optional[bool] = None
     sort_order: Optional[int] = Field(None, ge=0, le=100000)
 
