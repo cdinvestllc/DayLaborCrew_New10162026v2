@@ -381,28 +381,28 @@ export default function CrewDashboard() {
           <div className="rounded-xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/30 dark:border-emerald-800 p-4 mb-4 flex items-center gap-3" data-testid="worker-verified-banner">
             <CheckCircle className="w-6 h-6 text-emerald-600" />
             <div>
-              <p className="font-bold text-emerald-800 dark:text-emerald-200">Your Verified Badge is active</p>
-              <p className="text-xs text-emerald-700 dark:text-emerald-300">DayLaborCrew reviewed your account and profile information. This is not a background check.</p>
+              <p className="font-bold text-emerald-800 dark:text-emerald-200">{t("Your Verified Badge is active")}</p>
+              <p className="text-xs text-emerald-700 dark:text-emerald-300">{t("DayLaborCrew reviewed your account and profile information. This is not a background check.")}</p>
             </div>
           </div>
         ) : user?.verification_application_status === "pending_review" ? (
           <div className="rounded-xl border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 p-4 mb-4 flex items-center gap-3" data-testid="worker-verification-pending">
             <Clock className="w-6 h-6 text-amber-600" />
             <div>
-              <p className="font-bold text-amber-800 dark:text-amber-200">Your Verified Badge application is under review</p>
-              <p className="text-xs text-amber-700 dark:text-amber-300">Payment received. Your badge appears only after DayLaborCrew completes its review.</p>
+              <p className="font-bold text-amber-800 dark:text-amber-200">{t("Your Verified Badge application is under review")}</p>
+              <p className="text-xs text-amber-700 dark:text-amber-300">{t("Payment received. Your badge appears only after DayLaborCrew completes its review.")}</p>
             </div>
           </div>
         ) : (
           <div className="rounded-xl bg-gradient-to-r from-[#050A30] to-[#0000FF] p-4 mb-4 flex flex-col sm:flex-row sm:items-center gap-3" data-testid="worker-get-verified-banner">
             <div className="flex-1">
-              <p className="font-extrabold text-white flex items-center gap-2"><ShieldCheck className="w-5 h-5" /> Get your Verified Badge</p>
-              <p className="text-xs text-blue-100 mt-1">Show clients that DayLaborCrew reviewed your account and profile. This is separate from a background check and approval is not automatic.</p>
+              <p className="font-extrabold text-white flex items-center gap-2"><ShieldCheck className="w-5 h-5" /> {t("Get your Verified Badge")}</p>
+              <p className="text-xs text-blue-100 mt-1">{t("Show clients that DayLaborCrew reviewed your account and profile. This is separate from a background check and approval is not automatic.")}</p>
             </div>
             <button onClick={startVerifiedCheckout} disabled={verifiedLoading || !verifiedSalesEnabled}
               className="rounded-xl bg-white text-[#0000FF] px-4 py-2.5 text-sm font-extrabold disabled:opacity-60"
               data-testid="worker-get-verified-button">
-              {verifiedLoading ? "Loading..." : verifiedSalesEnabled ? `Apply — $${verifiedFee.toFixed(2)} / year` : "Verified Badge — Opening Soon"}
+              {verifiedLoading ? "Loading..." : verifiedSalesEnabled ? `${t("Apply")} — ${verifiedFee.toFixed(2)} / year` : t("Verified Badge — Opening Soon")}
             </button>
           </div>
         )}
