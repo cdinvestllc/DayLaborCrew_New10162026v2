@@ -777,8 +777,8 @@ async def boost_paypal_capture(order_id: str, job_id: str, current_user: dict = 
 
 @router.post("/verified-contractor/create-session")
 async def create_verified_contractor_session(request: Request, current_user: dict = Depends(get_current_user)):
-    """Create a paid verification application for contractors or subcontractor/crew accounts."""
-    require_stripe_configured()
+    """Legacy endpoint retired: Verified Badge applications are free and never require checkout."""
+    raise HTTPException(status_code=410, detail="Verified Badge applications are free. Use the free application workflow.")
     if (os.environ.get("VERIFIED_BADGE_SALES_ENABLED", "false").lower() != "true"
             or os.environ.get("VERIFIED_BADGE_IDENTITY_REVIEW_ENABLED", "false").lower() != "true"):
         raise HTTPException(status_code=503, detail="Verified Badge applications are not open yet. Identity-review and refund controls are still being completed.")
