@@ -2,10 +2,11 @@
 import uuid
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Header, HTTPException
+from pydantic import BaseModel, Field
 from pymongo.errors import DuplicateKeyError
 from auth import get_current_user
 from database import db
-from utils.wallet import wallet_balance, debit_wallet
+from utils.wallet import wallet_balance, debit_wallet, refund_wallet_debit
 
 router = APIRouter()
 
@@ -91,3 +92,50 @@ async def apply_to_job(
         "application_id": app["id"], "status": "submitted", "fee_cents": 250,
         "job_id": job_id, "message": "Application submitted",
     }
+
+class WalletRefundRequest(BaseModel):
+    reason: str = Field(..., min_length=5, max_length=300)
+    idempotency_key: str = Field(..., min_length=8, max_length=128)
+
+
+@router.post("/admin/refunds/{ledger_entry_id}")
+async def refund_wallet_charge(
+    ledger_entry_id: str,
+    data: WalletRefundRequest,
+    user: dict = Depends(get_current_user),
+):
+    """Staff-only compensating refund; paid-job access is revoked."""
+    if user.get("role") not in ("admin", "super_admin"):
+        raise HTTPException(status_code=403, detail="Administrator authorization required")
+    original = await db.wallet_ledger.find_one(
+        {"id": ledger_entry_id, "entry_type": "debit", "status": "posted"}, {"_id": 0}
+    )
+    if not original:
+        prior = await db.wallet_ledger.find_one(
+            {"idempotency_key": "admin-refund:" + data.idempotency_key, "entry_type": "refund"}, {"_id": 0}
+        )
+        if prior and prior.get("reverses_entry_id") == ledger_entry_id:
+            return {"status": "refunded", "refund_ledger_id": prior["id"]}
+        raise HTTPException(status_code=404, detail="Posted wallet charge not found")
+    refund = await refund_wallet_debit(
+        ledger_entry_id, reason=data.reason,
+        idempotency_key="admin-refund:" + data.idempotency_key,
+    )
+    job_id = original.get("reference_id")
+    now = datetime.now(timezone.utc).isoformat()
+    if original.get("purpose") == "job_application":
+        await db.job_applications.update_one(
+            {"job_id": job_id, "crew_id": original["user_id"], "payment_ledger_id": ledger_entry_id},
+            {"$set": {"status": "refunded", "refunded_at": now}},
+        )
+    elif original.get("purpose") == "job_post":
+        await db.jobs.update_one(
+            {"id": job_id, "post_payment_ledger_id": ledger_entry_id},
+            {"$set": {"wallet_post_paid": False, "status": "suspended", "payment_refunded_at": now}},
+        )
+    await db.wallet_refund_audit.insert_one({
+        "id": str(uuid.uuid4()), "ledger_entry_id": ledger_entry_id,
+        "refund_ledger_id": refund["id"], "actor_id": user["id"],
+        "reason": data.reason, "created_at": now,
+    })
+    return {"status": "refunded", "refund_ledger_id": refund["id"], "job_id": job_id}
