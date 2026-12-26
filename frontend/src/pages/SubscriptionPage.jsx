@@ -17,6 +17,71 @@ const FEATURES = {
   contractor: ["Post unlimited jobs", "Access to all available crew", "Real-time crew tracking on map", "Job management dashboard", "Priority support"],
 };
 
+
+function WalletSummary() {
+  const [wallet, setWallet] = useState(null);
+  const [transactions, setTransactions] = useState([]);
+  const [providers, setProviders] = useState([]);
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      axios.get(`${API}/wallet`),
+      axios.get(`${API}/wallet/ledger?limit=5`),
+      axios.get(`${API}/wallet/providers`),
+    ]).then(([balance, ledger, methods]) => {
+      if (!active) return;
+      setWallet(balance.data);
+      setTransactions(ledger.data.transactions || []);
+      setProviders(methods.data.providers || []);
+    }).catch(() => {
+      if (active) setWallet(null);
+    });
+    return () => { active = false; };
+  }, []);
+
+  return (
+    <section className="card p-5 mb-8" data-testid="wallet-summary">
+      <div className="flex flex-wrap justify-between items-start gap-3">
+        <div>
+          <h2 className="text-lg font-extrabold text-[#050A30] dark:text-white">Marketplace wallet</h2>
+          <p className="text-sm text-slate-500 mt-1">Credits are for DayLaborCrew marketplace fees only. They cannot be transferred or withdrawn as cash.</p>
+        </div>
+        <span className="text-xs font-bold rounded-full px-3 py-1 bg-amber-100 text-amber-800">
+          {providers.length ? "Payment methods available" : "Wallet funding not yet enabled"}
+        </span>
+      </div>
+      {wallet ? (
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4">
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-4">
+              <p className="text-xs text-slate-500">Total credits</p>
+              <p className="text-2xl font-extrabold text-[#050A30] dark:text-white">${(wallet.total_balance_cents / 100).toFixed(2)}</p>
+            </div>
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-4">
+              <p className="text-xs text-slate-500">Purchased credits</p>
+              <p className="text-xl font-bold text-[#050A30] dark:text-white">${(wallet.purchased_balance_cents / 100).toFixed(2)}</p>
+            </div>
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-4">
+              <p className="text-xs text-slate-500">Promotional credits</p>
+              <p className="text-xl font-bold text-[#050A30] dark:text-white">${(wallet.promotional_balance_cents / 100).toFixed(2)}</p>
+            </div>
+          </div>
+          <div className="mt-4">
+            <h3 className="text-sm font-bold text-[#050A30] dark:text-white mb-2">Recent wallet activity</h3>
+            {transactions.length ? transactions.map(item => (
+              <div key={item.id} className="flex justify-between gap-3 py-2 border-t border-slate-100 dark:border-slate-700 text-sm">
+                <span className="text-slate-600 dark:text-slate-300">{item.reference || item.source || item.type}</span>
+                <span className="font-semibold">{item.type === "debit" ? "−" : "+"}${(item.amount_cents / 100).toFixed(2)}</span>
+              </div>
+            )) : <p className="text-xs text-slate-400">No wallet transactions yet.</p>}
+          </div>
+        </>
+      ) : <p className="text-sm text-slate-500 mt-4">Wallet balance is loading or temporarily unavailable.</p>}
+      {!providers.length && <p className="text-xs text-amber-700 dark:text-amber-400 mt-4">Funding remains locked until Stripe, PayPal, and Square each complete their approval, sandbox, webhook, and live-readiness checks.</p>}
+    </section>
+  );
+}
+
 export default function SubscriptionPage() {
   const { user, refreshUser } = useAuth();
   const navigate = useNavigate();
