@@ -7,7 +7,7 @@ PUBLIC_FIELDS = (
     "id", "name", "role", "bio", "trade", "skills", "rating", "rating_count", "jobs_completed",
     "availability", "portfolio", "company_name", "created_at", "profile_photo", "logo",
     "transportation", "certifications", "is_verified_contractor", "verified_contractor_at",
-    "is_verified_worker", "verified_worker_at",
+    "is_verified_worker", "verified_worker_at", "website", "years_in_business", "times_hired",\n    "employee_count", "pricing_info", "service_qa",
 )
 STAFF_ROLES = ("admin", "super_admin")
 
