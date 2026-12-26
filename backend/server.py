@@ -16,7 +16,8 @@ from auth import hash_password, limiter, validate_password_strength, log_securit
 from database import db  # noqa: E402
 from utils.storage import init_storage, migrate_legacy_uploads  # noqa: E402
 
-for _var in ("MONGO_URL", "DB_NAME", "JWT_SECRET_KEY", "JWT_EXPIRE_HOURS", "CORS_ORIGINS", "EMERGENT_LLM_KEY", "TRUSTED_PROXY_HOPS"):
+# The optional AI provider is checked by AI features at request time; matching has a rules-based fallback.
+for _var in ("MONGO_URL", "DB_NAME", "JWT_SECRET_KEY", "JWT_EXPIRE_HOURS", "CORS_ORIGINS", "TRUSTED_PROXY_HOPS"):
     if not os.environ.get(_var):
         raise RuntimeError(f"Missing required environment variable: {_var}")
 
