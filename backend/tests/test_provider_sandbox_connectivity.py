@@ -136,7 +136,7 @@ def test_square_sandbox_credentials_authenticate_and_list_locations():
         pytest.skip("SQUARE_SANDBOX_ACCESS_TOKEN repository secret is not configured")
     response = httpx.get(
         "https://connect.squareupsandbox.com/v2/locations",
-        headers={"Authorization": f"Bearer {token}", "Square-Version": "2026-01-22"},
+        headers={"Authorization": f"Bearer {token}", "Square-Version": "2026-12-16"},
         timeout=20,
     )
     assert response.status_code == 200, "Square sandbox credentials were rejected"
