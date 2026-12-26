@@ -11,7 +11,7 @@ import axios from "axios";
 import {
   Search, Plus, Zap, Users, Briefcase, Star, X,
   AlertTriangle, PauseCircle, XCircle, PlayCircle,
-  Navigation, Send, CheckCircle, Shield, Loader2
+  Navigation, Send, CheckCircle, Shield, ShieldCheck, Loader2
 } from "lucide-react";
 import BoostJobModal from "../components/BoostJobModal";
 import OfferCrewModal from "../components/OfferCrewModal";
@@ -370,7 +370,10 @@ export default function ContractorDashboard() {
                         : member.name?.[0]?.toUpperCase()}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold text-[#050A30] dark:text-white truncate">{member.name}</p>
+                      <div className="flex items-center gap-1 min-w-0">
+                        <p className="text-sm font-semibold text-[#050A30] dark:text-white truncate">{member.name}</p>
+                        {member.is_verified_worker && <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-blue-700 dark:text-blue-300 flex-shrink-0" title="DayLaborCrew reviewed this account and profile; not a background check"><ShieldCheck className="w-3 h-3" /> Verified</span>}
+                      </div>
                       <p className="text-xs text-slate-500 capitalize">{member.trade || "General"}</p>
                     </div>
                     <div className="flex flex-col items-end gap-1">
