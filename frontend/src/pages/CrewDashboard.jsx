@@ -703,7 +703,7 @@ export default function CrewDashboard() {
                     className="flex-1 bg-[#0000FF] text-white py-3 rounded-xl font-bold hover:bg-blue-700 transition-colors"
                     data-testid="modal-accept-job"
                   >
-                    Accept This Job
+                    Apply & Accept — $2.50
                   </button>
                 )}
                 <button
