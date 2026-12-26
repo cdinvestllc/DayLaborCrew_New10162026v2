@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import { useLanguage } from "../contexts/LanguageContext";
 import { useWebSocket } from "../contexts/WebSocketContext";
@@ -63,12 +63,13 @@ export default function ContractorDashboard() {
   const [jobs, setJobs] = useState([]);
   const [crew, setCrew] = useState([]);
   const [serviceCatalog, setServiceCatalog] = useState([]);
-  const [crewSearch, setCrewSearch] = useState({ name: "", service_id: "" });
+  const [crewSearch, setCrewSearch] = useState({ name: "", service_id: "", transportation: "", certification: "", min_rating: "" });
   const [showJobForm, setShowJobForm] = useState(false);
   const [ratingJob, setRatingJob] = useState(null);
   const [offerCrew, setOfferCrew] = useState(null);
   const [loading, setLoading] = useState(true);
   const [userLocation, setUserLocation] = useState(null);
+  const userLocationRef = useRef(null);
   const [flyToCoords, setFlyToCoords] = useState(null);
   const [selectedState, setSelectedState] = useState("");
   const [boostJob, setBoostJob] = useState(null);
@@ -94,10 +95,21 @@ export default function ContractorDashboard() {
       const params = new URLSearchParams();
       if (crewSearch.name) params.append("name", crewSearch.name);
       if (crewSearch.service_id) params.append("service_id", crewSearch.service_id);
+      if (crewSearch.transportation) params.append("transportation", crewSearch.transportation);
+      if (crewSearch.certification) params.append("certification", crewSearch.certification);
+      if (crewSearch.min_rating) params.append("min_rating", crewSearch.min_rating);
+      const origin = userLocationRef.current || user?.location || null;
+      const lat = origin?.lat ?? user?.lat;
+      const lng = origin?.lng ?? user?.lng;
+      if (lat !== undefined && lat !== null && lng !== undefined && lng !== null) {
+        params.append("lat", String(lat));
+        params.append("lng", String(lng));
+        params.append("radius", "50");
+      }
       const res = await axios.get(`${API}/users/crew?${params}`);
-      setCrew(res.data);
+      setCrew(Array.isArray(res.data) ? res.data : []);
     } catch (e) { console.error(e); }
-  }, [crewSearch]);
+  }, [crewSearch, user?.location?.lat, user?.location?.lng, user?.lat, user?.lng]);
 
   useEffect(() => {
     const init = async () => {
@@ -117,8 +129,13 @@ export default function ContractorDashboard() {
     init();
     // Auto get location
     navigator.geolocation?.getCurrentPosition(pos => {
-      setUserLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-    });
+      const location = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      userLocationRef.current = location;
+      setUserLocation(location);
+      fetchCrew();
+    }, () => {
+      // Permission is optional; profile service-area coordinates remain the search fallback.
+    }, { enableHighAccuracy: false, maximumAge: 300000, timeout: 8000 });
     // Fetch verified contractor fee
     axios.get(`${API}/payments/verified-contractor/fee`).then(r => { setVerifiedFee(r.data.fee); setVerifiedSalesEnabled(Boolean(r.data.sales_enabled)); }).catch(() => {});
   }, [fetchJobs, fetchCrew]);
@@ -367,12 +384,30 @@ export default function ContractorDashboard() {
                     </optgroup>
                   ))}
                 </select>
+                <input type="text" value={crewSearch.transportation} onChange={e => setCrewSearch(s => ({ ...s, transportation: e.target.value }))}
+                  placeholder="Transportation (optional)" aria-label="Filter by transportation"
+                  className="w-full border border-slate-200 dark:border-slate-600 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
+                  data-testid="crew-search-transportation" />
+                <input type="text" value={crewSearch.certification} onChange={e => setCrewSearch(s => ({ ...s, certification: e.target.value }))}
+                  placeholder="Certification (optional)" aria-label="Filter by certification"
+                  className="w-full border border-slate-200 dark:border-slate-600 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
+                  data-testid="crew-search-certification" />
+                <select value={crewSearch.min_rating} onChange={e => setCrewSearch(s => ({ ...s, min_rating: e.target.value }))}
+                  aria-label="Minimum worker rating"
+                  className="w-full border border-slate-200 dark:border-slate-600 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
+                  data-testid="crew-search-min-rating">
+                  <option value="">Any Rating</option>
+                  <option value="3">3+ stars</option>
+                  <option value="4">4+ stars</option>
+                  <option value="4.5">4.5+ stars</option>
+                </select>
               </div>
             </div>
 
             <div className="card overflow-hidden">
               <div className="p-3 border-b border-slate-100 dark:border-slate-700">
-                <h3 className="font-bold text-[#050A30] dark:text-white text-sm" style={{ fontFamily: "Manrope, sans-serif" }}>Available Crew ({crew.length})</h3>
+                <h3 className="font-bold text-[#050A30] dark:text-white text-sm" style={{ fontFamily: "Manrope, sans-serif" }}>Best Matches ({crew.length})</h3>
+                <p className="text-[10px] text-slate-400 mt-1">Ranked by service fit, availability, profile attributes, rating, and distance. Boosted Pros appear first.</p>
               </div>
               <div className="max-h-96 overflow-y-auto">
                 {crew.length === 0 ? (
@@ -391,9 +426,14 @@ export default function ContractorDashboard() {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1 min-w-0">
                         <p className="text-sm font-semibold text-[#050A30] dark:text-white truncate">{member.name}</p>
+                        {member.is_profile_boosted && <span className="inline-flex items-center gap-0.5 text-[9px] font-extrabold text-amber-800 dark:text-amber-200 bg-amber-100 dark:bg-amber-900/40 px-1.5 py-0.5 rounded-full flex-shrink-0"><Zap className="w-3 h-3" /> Boosted</span>}
                         {member.is_verified_worker && <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-blue-700 dark:text-blue-300 flex-shrink-0" title="DayLaborCrew reviewed this account and profile; not a background check"><ShieldCheck className="w-3 h-3" /> Verified</span>}
                       </div>
                       <p className="text-xs text-slate-500 capitalize">{member.trade || "General"}</p>
+                      {member.skills?.length > 0 && <p className="text-[10px] text-slate-400 truncate">{member.skills.slice(0, 3).join(" · ")}</p>}
+                      <p className="text-[10px] text-[#0000FF] font-semibold">
+                        {Math.round((member.match_score || 0) * 100)}% match{member.distance_miles != null ? ` · ${member.distance_miles} mi` : ""}
+                      </p>
                     </div>
                     <div className="flex flex-col items-end gap-1">
                       <div className="flex items-center gap-0.5 text-xs text-amber-500">
