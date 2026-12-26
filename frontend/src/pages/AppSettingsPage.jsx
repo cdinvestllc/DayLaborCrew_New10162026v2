@@ -1,15 +1,18 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
+import { requestFacebookAccessToken } from "../lib/facebookAuth";
 import Navbar from "../components/Navbar";
 import axios from "axios";
 import { toast } from "sonner";
 import {
-  Bell, Volume2, Vibrate, Globe, BarChart2, BriefcaseIcon, CheckCircle2, XCircle, ChevronRight, Smartphone, Save
+  Bell, Volume2, Vibrate, Globe, BarChart2, BriefcaseIcon, CheckCircle2, XCircle, ChevronRight, Smartphone, Save, Facebook, Link2
 } from "lucide-react";
 
 const API = `${import.meta.env.REACT_APP_BACKEND_URL}/api`;
 const VAPID_PUBLIC_KEY = import.meta.env.REACT_APP_VAPID_PUBLIC_KEY || "";
+const FACEBOOK_APP_ID = import.meta.env.VITE_FACEBOOK_APP_ID || import.meta.env.REACT_APP_FACEBOOK_APP_ID || "";
+const FACEBOOK_GRAPH_API_VERSION = import.meta.env.VITE_FACEBOOK_GRAPH_API_VERSION || "v27.0";
 
 function urlBase64ToUint8Array(base64String) {
   const padding = "=".repeat((4 - base64String.length % 4) % 4);
@@ -37,7 +40,7 @@ function ToggleRow({ label, desc, checked, onChange, testId, disabled }) {
 }
 
 export default function AppSettingsPage() {
-  const { user } = useAuth();
+  const { user, facebookLink, getAuthIdentities } = useAuth();
   const navigate = useNavigate();
   const audioRef = useRef(null);
   const [settings, setSettings] = useState({
@@ -58,6 +61,8 @@ export default function AppSettingsPage() {
   });
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [facebookConnected, setFacebookConnected] = useState(false);
+  const [connectingFacebook, setConnectingFacebook] = useState(false);
 
   useEffect(() => {
     if (!user) { navigate("/auth"); return; }
@@ -65,12 +70,13 @@ export default function AppSettingsPage() {
       .then(r => setSettings(s => ({ ...s, ...r.data, notify: { ...s.notify, ...(r.data.notify || {}) } })))
       .catch(() => {})
       .finally(() => setLoading(false));
+    getAuthIdentities().then(r => setFacebookConnected(Boolean(r.facebook_connected))).catch(() => {});
 
     // Check if notifications are blocked
     if ("Notification" in window && Notification.permission === "denied") {
       setSettings(s => ({ ...s, notificationsBlocked: true, browserNotifications: false, pushNotifications: false }));
     }
-  }, [user, navigate]);
+  }, [user, navigate, getAuthIdentities]);
 
   const save = async (updated) => {
     setSaving(true);
@@ -91,6 +97,20 @@ export default function AppSettingsPage() {
     const updated = { ...settings, notify: { ...settings.notify, [key]: val } };
     setSettings(updated);
     save(updated);
+  };
+
+  const connectFacebook = async () => {
+    setConnectingFacebook(true);
+    try {
+      const accessToken = await requestFacebookAccessToken(FACEBOOK_APP_ID, FACEBOOK_GRAPH_API_VERSION);
+      await facebookLink(accessToken);
+      setFacebookConnected(true);
+      toast.success("Facebook sign-in connected to your DayLaborCrew account.");
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || e?.message || "Could not connect Facebook.");
+    } finally {
+      setConnectingFacebook(false);
+    }
   };
 
   const testSound = () => {
@@ -149,6 +169,41 @@ export default function AppSettingsPage() {
           <h1 className="text-3xl font-extrabold text-[#050A30] dark:text-white mb-1" style={{ fontFamily: "Manrope, sans-serif" }}>App Settings</h1>
           <p className="text-slate-500 dark:text-slate-400 text-sm">Manage your notification and privacy preferences</p>
         </div>
+
+        {["crew", "contractor"].includes(user?.role) && (
+          <div className="card p-5 mb-4" data-testid="facebook-account-linking">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-10 h-10 shrink-0 rounded-xl bg-blue-50 dark:bg-blue-950 flex items-center justify-center">
+                  <Facebook className="w-5 h-5 text-[#1877F2]" fill="currentColor" />
+                </div>
+                <div>
+                  <h2 className="font-bold text-[#050A30] dark:text-white" style={{ fontFamily: "Manrope, sans-serif" }}>Sign-in methods</h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    {facebookConnected
+                      ? "Facebook is connected. You can use it the next time you sign in."
+                      : "Connect the Facebook account that uses the same email as your DayLaborCrew account."}
+                  </p>
+                </div>
+              </div>
+              {facebookConnected ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950 px-3 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                  <CheckCircle2 className="w-4 h-4" /> Connected
+                </span>
+              ) : (
+                <button type="button" onClick={connectFacebook} disabled={connectingFacebook || !FACEBOOK_APP_ID}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1877F2] text-white px-4 py-2.5 text-sm font-bold hover:bg-blue-700 disabled:opacity-50"
+                  data-testid="connect-facebook-btn">
+                  <Link2 className="w-4 h-4" />
+                  {connectingFacebook ? "Connecting..." : "Connect Facebook"}
+                </button>
+              )}
+            </div>
+            {!FACEBOOK_APP_ID && !facebookConnected && (
+              <p className="text-xs text-amber-600 dark:text-amber-300 mt-3">Facebook sign-in is not configured for this environment yet.</p>
+            )}
+          </div>
+        )}
 
         {/* Sound Alerts */}
         <div className="card p-5 mb-4">
