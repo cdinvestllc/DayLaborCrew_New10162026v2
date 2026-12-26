@@ -118,24 +118,49 @@ function LeafletFallbackMap({
 
     const initialize = async () => {
       try {
-        const module = await import("leaflet");
+        const [module, adapter] = await Promise.all([
+          import("leaflet"),
+          import("@maplibre/maplibre-gl-leaflet"),
+        ]);
         const L = module.default || module;
+        const maplibreGL = adapter.maplibreGL || adapter.default;
         if (disposed || !containerRef.current) return;
 
         const center = toLngLat(userLocation);
+        if (typeof maplibreGL !== "function") {
+          throw new Error("OpenFreeMap's Leaflet vector adapter did not load");
+        }
+
         map = L.map(containerRef.current, {
           zoomControl: true,
           attributionControl: true,
           scrollWheelZoom: true,
+          minZoom: 1,
         }).setView(
           center ? [center[1], center[0]] : [39.8283, -98.5795],
           center ? 11 : 4
         );
 
-        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-          maxZoom: 19,
-          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors',
-        }).addTo(map);
+        // Use OpenFreeMap vector tiles through MapLibre, not OSM's volunteer
+        // raster tile server. The adapter preserves Leaflet's controls,
+        // markers, popups, and camera behavior for this fallback renderer.
+        const vectorLayer = maplibreGL({
+          style: MAP_STYLE,
+          attributionControl: false,
+          maxPitch: 0,
+        });
+        vectorLayer.addTo(map);
+
+        // OpenFreeMap's style supplies required data attribution. Add its
+        // project name visibly in Leaflet's attribution strip as well.
+        map.attributionControl?.addAttribution(
+          '<a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a> · © <a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors'
+        );
+
+        const glMap = vectorLayer.getMaplibreMap?.();
+        glMap?.on("error", (event) => {
+          console.error("OpenFreeMap vector layer error", event?.error || event);
+        });
 
         mapRef.current = map;
         leafletRef.current = L;
