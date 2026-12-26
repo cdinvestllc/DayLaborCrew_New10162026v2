@@ -4,7 +4,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { useLanguage } from "../contexts/LanguageContext";
 import Navbar from "../components/Navbar";
 import axios from "axios";
-import { Star, MapPin, Briefcase, Copy, Check, ArrowLeft, Send, Shield, Lock, Truck, ShieldCheck } from "lucide-react";
+import { Star, MapPin, Briefcase, Copy, Check, ArrowLeft, Send, Shield, Lock, Truck, ShieldCheck, MessageSquare, Globe, Users, Clock } from "lucide-react";
 import OfferCrewModal from "../components/OfferCrewModal";
 import { CertificationsList } from "../components/Certifications";
 import TrustCard from "../components/TrustCard";
@@ -117,6 +117,7 @@ export default function PublicProfilePage() {
   const displayName = profile.company_name || profile.name;
   const initials = displayName?.split(" ").map(w => w[0]).join("").slice(0, 2).toUpperCase();
   const photoUrl = profile.profile_photo || profile.logo;
+  const canMessage = !isOwn && user && ((user.role === "contractor" && profile.role === "crew") || (user.role === "crew" && profile.role === "contractor"));
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-[#020617]" style={{ fontFamily: "Inter, sans-serif" }}>
@@ -167,6 +168,13 @@ export default function PublicProfilePage() {
                       className="flex items-center gap-1.5 px-3 py-2 bg-[#0000FF] text-white rounded-lg text-sm font-bold hover:bg-blue-700"
                       data-testid="send-offer-profile-btn">
                       <Send className="w-4 h-4" /> Offer Job
+                    </button>
+                  )}
+                  {canMessage && (
+                    <button onClick={() => navigate("/messages?to=" + encodeURIComponent(userId))}
+                      className="flex items-center gap-1.5 px-3 py-2 bg-[#0B1D36] text-white rounded-lg text-sm font-bold hover:bg-slate-800"
+                      data-testid="message-profile-btn">
+                      <MessageSquare className="w-4 h-4" /> Message
                     </button>
                   )}
                 </div>
