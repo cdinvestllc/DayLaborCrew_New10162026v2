@@ -180,38 +180,119 @@ async def search_crew(
     lng: Optional[float] = None,
     radius: Optional[float] = 50,
     available_only: bool = True,
+    transportation: Optional[str] = None,
+    certification: Optional[str] = None,
+    min_rating: float = Query(0, ge=0, le=5),
     current_user: dict = Depends(get_current_user)
 ):
     if current_user.get("role") not in ("contractor", "admin", "super_admin"):
         raise HTTPException(status_code=403, detail="Only contractors can search crew")
     import re
+    from datetime import datetime, timezone
+    from utils.ai_utils import ai_match_crew_for_job
+
     query = {"role": "crew", "is_active": True}
-    if service_id:
-        query["service_ids"] = service_id
-    elif trade:
-        query["$or"] = [
-            {"trade": {"$regex": re.escape(trade), "$options": "i"}},
-            {"skills": {"$regex": re.escape(trade), "$options": "i"}},
-        ]
-    if name:
-        query["name"] = {"$regex": re.escape(name), "$options": "i"}
+    if name and name.strip():
+        query["name"] = {"$regex": re.escape(name.strip())[:80], "$options": "i"}
     if available_only:
         query["availability"] = True
 
-    crew = await db.users.find(query, {"_id": 0, "password_hash": 0}).to_list(200)
+    crew = await db.users.find(
+        query, {"_id": 0, "password_hash": 0}
+    ).sort("created_at", -1).to_list(300)
+
+    selected_service = None
+    if service_id:
+        await ensure_service_catalog()
+        selected_service = await db.service_catalog.find_one(
+            {"id": service_id, "is_active": True}, {"_id": 0}
+        )
+        if not selected_service:
+            raise HTTPException(status_code=400, detail="Choose an active service from the Service Catalog.")
+        selected_slug = slugify_service(selected_service.get("name", ""))
+        crew = [
+            member for member in crew
+            if service_id in (member.get("service_ids") or [])
+            or selected_slug in {slugify_service(str(label)) for label in ([member.get("trade")] + (member.get("skills") or [])) if label}
+        ]
+    elif trade and trade.strip():
+        selected_slug = slugify_service(trade)
+        crew = [
+            member for member in crew
+            if selected_slug in {slugify_service(str(label)) for label in ([member.get("trade")] + (member.get("skills") or [])) if label}
+        ]
+
+    if transportation:
+        expected_transport = transportation.strip().lower()
+        crew = [member for member in crew if str(member.get("transportation") or "").strip().lower() == expected_transport]
+    if certification:
+        expected_certification = certification.strip().lower()
+        crew = [
+            member for member in crew
+            if any(
+                (str(item.get("name") if isinstance(item, dict) else item).strip().lower() == expected_certification)
+                for item in (member.get("certifications") or [])
+            )
+        ]
 
     origin = valid_coords(lat, lng)
-    radius = min(max(radius or 50, 1), 250)
-    results = []
-    for c in crew:
-        dist = distance_between(origin, user_coords(c))
-        if origin and (dist is None or dist > radius):
-            continue
-        view = await build_user_view(c, current_user, include_coords=True)
-        view["distance_miles"] = round(dist, 1) if dist is not None else None
-        results.append(view)
-    return results
+    radius = min(max(float(radius or 50), 1), 250)
+    if origin:
+        crew = [
+            member for member in crew
+            if (distance := distance_between(origin, user_coords(member))) is not None and distance <= radius
+        ]
 
+    if not crew:
+        return []
+
+    service_name = selected_service.get("name") if selected_service else (trade or "Available Crew")
+    service_description = selected_service.get("description", "") if selected_service else ""
+    matching_job = {
+        "id": "contractor-crew-search",
+        "title": service_name,
+        "trade": service_name if selected_service or trade else "",
+        "service_id": selected_service.get("id") if selected_service else None,
+        "description": service_description or f"Find available professionals for {service_name}.",
+        "matching_radius_miles": radius,
+        "crew_needed": 1,
+        "location": {"lat": origin[0], "lng": origin[1]} if origin else None,
+        "crew_accepted": [],
+    }
+    matches = await ai_match_crew_for_job(matching_job, crew)
+    by_id = {member["id"]: member for member in crew}
+    now = datetime.now(timezone.utc)
+    results = []
+    for match in matches:
+        member = by_id.get(match.get("crew_id"))
+        if not member:
+            continue
+        view = await build_user_view(member, current_user, include_coords=True)
+        expires_raw = member.get("profile_boost_expires_at")
+        boosted = False
+        if expires_raw:
+            try:
+                expires_at = datetime.fromisoformat(str(expires_raw).replace("Z", "+00:00"))
+                expires_at = expires_at if expires_at.tzinfo else expires_at.replace(tzinfo=timezone.utc)
+                boosted = expires_at > now
+            except (TypeError, ValueError):
+                boosted = False
+        view["is_profile_boosted"] = boosted
+        view["match_score"] = match.get("score", 0)
+        view["match_reason"] = match.get("reason", "available professional")
+        view["match_source"] = match.get("source", "rules")
+        view["distance_miles"] = round(match["distance_miles"], 1) if match.get("distance_miles") is not None else None
+        results.append(view)
+
+    # Boost affects placement only after availability, service/skill, and radius eligibility.
+    results.sort(key=lambda item: (
+        not item.get("is_profile_boosted", False),
+        -float(item.get("match_score") or 0),
+        item.get("distance_miles") is None,
+        item.get("distance_miles") if item.get("distance_miles") is not None else float("inf"),
+        item.get("id", ""),
+    ))
+    return results
 
 @router.get("/crew/{user_id}")
 async def get_crew_member(user_id: str, current_user: dict = Depends(get_current_user)):
