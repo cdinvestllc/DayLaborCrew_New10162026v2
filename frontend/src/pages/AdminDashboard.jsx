@@ -283,7 +283,7 @@ export default function AdminDashboard() {
   ] : [];
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#020617]" style={{ fontFamily: "Inter, sans-serif" }}>
+    <div className="admin-dashboard min-h-screen bg-slate-50 dark:bg-[#020617]" style={{ fontFamily: "Inter, sans-serif" }}>
       <Navbar />
 
       {viewUserId && <UserProfileModal userId={viewUserId} onClose={() => setViewUserId(null)} />}
