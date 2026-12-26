@@ -332,7 +332,7 @@ async def stripe_create_session(data: CheckoutRequest, current_user: dict = Depe
 @router.get("/stripe/status/{session_id}")
 async def stripe_payment_status(session_id: str, request: Request, current_user: dict = Depends(get_current_user)):
     require_stripe_configured()
-    stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url=f"{str(request.base_url)}api/payments/stripe/webhook")
+    stripe = _new_stripe_client(api_key=STRIPE_API_KEY, webhook_url=f"{str(request.base_url)}api/payments/stripe/webhook")
 
     # Check if already processed
     tx = await get_owned_tx(session_id, current_user)
@@ -491,7 +491,7 @@ async def stripe_webhook(request: Request):
         raise HTTPException(status_code=503, detail="Stripe webhook verification is not configured")
     try:
         body = await request.body()
-        stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url="")
+        stripe = _new_stripe_client(api_key=STRIPE_API_KEY, webhook_url="")
         event = await stripe.handle_webhook(body, request.headers.get("Stripe-Signature", ""))
         if event.payment_status == "paid":
             tx = await db.payment_transactions.find_one({"session_id": event.session_id}, {"_id": 0})
@@ -642,8 +642,8 @@ async def boost_job_stripe(job_id: str, request: Request, current_user: dict = D
     success_url = f"{origin}/contractor/dashboard?boost_success=1&job_id={job_id}"
     cancel_url = f"{origin}/contractor/dashboard"
 
-    stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url=f"{origin}/api/payments/stripe/webhook")
-    req = CheckoutSessionRequest(
+    stripe = _new_stripe_client(api_key=STRIPE_API_KEY, webhook_url=f"{origin}/api/payments/stripe/webhook")
+    req = _new_stripe_session_request(
         amount=BOOST_PRICE,
         currency="usd",
         success_url=success_url,
@@ -671,7 +671,7 @@ async def boost_job_stripe(job_id: str, request: Request, current_user: dict = D
 @router.get("/boost/stripe/status/{session_id}")
 async def boost_stripe_status(session_id: str, request: Request, current_user: dict = Depends(get_current_user)):
     require_stripe_configured()
-    stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url=f"{str(request.base_url)}api/payments/stripe/webhook")
+    stripe = _new_stripe_client(api_key=STRIPE_API_KEY, webhook_url=f"{str(request.base_url)}api/payments/stripe/webhook")
     tx = await get_owned_tx(session_id, current_user)
     if tx and tx.get("payment_status") == "paid":
         return {"status": "complete", "already_processed": True}
@@ -830,8 +830,8 @@ async def create_verified_contractor_session(request: Request, current_user: dic
     dashboard = "/crew/dashboard" if is_worker else "/contractor/dashboard"
     success_url = f"{origin}{dashboard}?verified_session_id={{CHECKOUT_SESSION_ID}}"
     cancel_url = f"{origin}{dashboard}"
-    stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url=f"{origin}/api/payments/stripe/webhook")
-    req = CheckoutSessionRequest(
+    stripe = _new_stripe_client(api_key=STRIPE_API_KEY, webhook_url=f"{origin}/api/payments/stripe/webhook")
+    req = _new_stripe_session_request(
         amount=float(fee), currency="usd", success_url=success_url, cancel_url=cancel_url,
         metadata={"user_id": current_user["id"], "type": plan, "payment_method": "stripe"}
     )
@@ -848,7 +848,7 @@ async def create_verified_contractor_session(request: Request, current_user: dic
 @router.get("/verified-contractor/status/{session_id}")
 async def verified_contractor_status(session_id: str, request: Request, current_user: dict = Depends(get_current_user)):
     require_stripe_configured()
-    stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url=f"{str(request.base_url)}api/payments/stripe/webhook")
+    stripe = _new_stripe_client(api_key=STRIPE_API_KEY, webhook_url=f"{str(request.base_url)}api/payments/stripe/webhook")
 
     # Idempotency check
     tx = await get_owned_tx(session_id, current_user)
@@ -927,8 +927,8 @@ async def get_verified_fee():
 
 async def _stripe_checkout(request: Request, origin: str, amount: float, success_url: str, cancel_url: str, metadata: dict):
     require_stripe_configured()
-    stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url=f"{origin}/api/payments/stripe/webhook")
-    return await stripe.create_checkout_session(CheckoutSessionRequest(
+    stripe = _new_stripe_client(api_key=STRIPE_API_KEY, webhook_url=f"{origin}/api/payments/stripe/webhook")
+    return await stripe.create_checkout_session(_new_stripe_session_request(
         amount=float(amount), currency="usd", success_url=success_url, cancel_url=cancel_url, metadata=metadata))
 
 
@@ -973,7 +973,7 @@ async def contact_unlock_status(session_id: str, request: Request, current_user:
         raise HTTPException(status_code=404, detail="Payment not found")
     if tx.get("payment_status") != "paid":
         require_stripe_configured()
-        stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url="")
+        stripe = _new_stripe_client(api_key=STRIPE_API_KEY, webhook_url="")
         status = await stripe.get_checkout_status(session_id)
         if status.payment_status != "paid":
             return {"payment_status": status.payment_status}
@@ -1074,7 +1074,7 @@ async def guest_job_status(session_id: str, request: Request):
     tx = await db.payment_transactions.find_one({"session_id": session_id, "plan": "guest_job"}, {"_id": 0})
     if not tx or tx.get("guest_job_id") != guest["id"]:
         raise HTTPException(status_code=404, detail="Payment not found")
-    stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url="")
+    stripe = _new_stripe_client(api_key=STRIPE_API_KEY, webhook_url="")
     status = await stripe.get_checkout_status(session_id)
     if status.payment_status != "paid":
         return {"payment_status": status.payment_status, "published": False}
