@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 
 from auth import get_current_user
 from database import db
-from utils.profile_view import build_user_view, reputation
+from utils.profile_view import build_user_view, reputation, rating_breakdown
 
 router = APIRouter()
 
@@ -45,6 +45,7 @@ async def _conversation_view(doc: dict, viewer: dict, include_profile: bool = Fa
     item["unread"] = viewer["id"] not in doc.get("read_by", [])
     if include_profile:
         item["other_profile"]["reputation"] = await reputation(other)
+        item["other_profile"]["rating_breakdown"] = await rating_breakdown(other_id)
         item["other_profile"]["recent_ratings"] = await db.ratings.find(
             {"rated_id": other_id, "hidden": {"$ne": True}},
             {"_id": 0, "stars": 1, "review": 1, "created_at": 1},
