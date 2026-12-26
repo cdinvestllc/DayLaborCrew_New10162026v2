@@ -142,15 +142,16 @@ export default function PublicProfilePage() {
                   <p className="text-[#0000FF] font-semibold capitalize text-sm">{profile.trade || profile.role}</p>
                   <span className="inline-block mt-1 px-2 py-0.5 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 capitalize">{profile.role}</span>
                   {(profile.is_verified_worker || profile.is_verified_contractor) && (
-                    <span title="DayLaborCrew reviewed this account and profile information. This is not a background check."
-                      aria-label="DayLaborCrew Verified Badge. Not a background check."
-                      className="inline-flex items-center gap-1 mt-2 ml-1 px-2 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200"
-                      data-testid="public-verified-badge">
-                      <ShieldCheck className="w-3.5 h-3.5" /> DayLaborCrew Verified
-                    </span>
-                    <p className="text-[11px] text-slate-500 mt-1">Account and profile review only — not a background check.</p>
+                    <div>
+                      <span title="DayLaborCrew reviewed this account and profile information. This is not a background check."
+                        aria-label="DayLaborCrew Verified Badge. Not a background check."
+                        className="inline-flex items-center gap-1 mt-2 ml-1 px-2 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200"
+                        data-testid="public-verified-badge">
+                        <ShieldCheck className="w-3.5 h-3.5" /> DayLaborCrew Verified
+                      </span>
+                      <p className="text-[11px] text-slate-500 mt-1">Account and profile review only — not a background check.</p>
+                    </div>
                   )}
-
                 </div>
                 <div className="flex gap-2">
                   <button onClick={copyProfileLink}
