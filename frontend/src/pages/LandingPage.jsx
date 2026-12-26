@@ -20,9 +20,9 @@ const HOW_WORKERS = [
 ];
 
 const HOW_CONTRACTORS = [
-  { step: "01", title: "Post a Job Instantly", desc: "Describe what you need, set pay rate, and go live." },
-  { step: "02", title: "Find Local Workers", desc: "See available crew near you on the live map." },
-  { step: "03", title: "Fill Positions Fast", desc: "Crew members accept within minutes. Problem solved." },
+  { step: "01", title: "Post a Job Instantly", desc: "Describe the task, when you need help, how many people, and what the pay is." },
+  { step: "02", title: "Find Local Workers", desc: "Connect with available local workers for a one-time task or short shift." },
+  { step: "03", title: "Fill Positions Fast", desc: "Coordinate the work, complete the task, and build trusted connections." },
 ];
 
 const STATS = [
@@ -107,7 +107,8 @@ export default function LandingPage() {
                 <Smartphone className="w-4 h-4" /> Our App
               </Link>
             </div>
-            <p className="text-slate-400 text-sm mt-4">Free 30-day trial &bull; No credit card required</p>
+            <p className="text-slate-400 text-sm mt-4">Homeowners · Renters · Property Managers · Small Businesses · Contractors</p>
+            <Link to="/post-job" className="inline-flex items-center gap-2 mt-4 text-[#7EC8E3] font-semibold hover:text-white transition-colors" data-testid="hero-one-time-task-link">Post a one-time task — no account required <ArrowRight className="w-4 h-4" /></Link>
           </div>
         </div>
 
