@@ -829,6 +829,12 @@ async def send_message(data: MessageCreate, request: Request, admin: dict = Depe
     return {"message": "Message sent", "thread_id": thread_id}
 
 
+@router.get("/messages/audience-count")
+async def admin_message_audience_count(admin: dict = Depends(require_admin)):
+    query = {"is_active": True, "role": {"$nin": ["admin", "super_admin"]}}
+    return {"recipient_count": await db.users.count_documents(query)}
+
+
 @router.post("/messages/send-audience")
 async def send_admin_audience_message(request: Request, admin: dict = Depends(require_admin)):
     """Send an auditable in-app message to selected users or all active marketplace users."""
@@ -844,9 +850,9 @@ async def send_admin_audience_message(request: Request, admin: dict = Depends(re
         ids = list(dict.fromkeys(str(x) for x in (body.get("recipient_ids") or []) if x))
         if not ids or len(ids) > 5000:
             raise HTTPException(status_code=400, detail="Select between 1 and 5,000 recipients")
-        query = {"id": {"$in": ids}, "is_active": True, "role": {"$in": ["crew", "contractor"]}}
+        query = {"id": {"$in": ids}, "is_active": True, "role": {"$nin": ["admin", "super_admin"]}}
     else:
-        query = {"is_active": True, "role": {"$in": ["crew", "contractor"]}}
+        query = {"is_active": True, "role": {"$nin": ["admin", "super_admin"]}}
     recipients = await db.users.find(query, {"_id": 0, "id": 1, "name": 1, "username": 1}).limit(5001).to_list(5001)
     if not recipients:
         raise HTTPException(status_code=404, detail="No eligible recipients found")
