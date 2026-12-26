@@ -492,7 +492,8 @@ export default function ContractorDashboard() {
           <div className="card max-w-lg w-full p-6 relative my-4">
             <button onClick={() => setShowJobForm(false)} className="absolute top-4 right-4 text-slate-400 hover:text-slate-600"><X className="w-5 h-5" /></button>
             <h2 className="font-extrabold text-[#050A30] dark:text-white text-xl mb-1" style={{ fontFamily: "Manrope, sans-serif" }}>{t("Post a Job" )}</h2>
-            <p className="text-slate-500 text-sm mb-5">{t("Workers will be notified in real-time" )}</p>
+            <p className="text-slate-500 text-sm mb-2">{t("Workers will be notified in real-time" )}</p>
+            <p className="text-sm font-semibold text-amber-700 dark:text-amber-300 mb-5">A $7.50 job-posting fee will be deducted from your wallet when you publish.</p>
 
             <form onSubmit={createJob} className="space-y-4">
               <div className="flex gap-2 mb-2">
