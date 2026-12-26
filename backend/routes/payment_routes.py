@@ -779,6 +779,8 @@ async def boost_paypal_capture(order_id: str, job_id: str, current_user: dict = 
 async def create_verified_contractor_session(request: Request, current_user: dict = Depends(get_current_user)):
     """Create a paid verification application for contractors or subcontractor/crew accounts."""
     require_stripe_configured()
+    if os.environ.get("VERIFIED_BADGE_SALES_ENABLED", "false").lower() != "true":
+        raise HTTPException(status_code=503, detail="Verified Badge applications are not open yet. Identity-review and refund controls are still being completed.")
     role = current_user.get("role")
     if role not in ("contractor", "crew"):
         raise HTTPException(status_code=403, detail="Only contractor and worker accounts can apply for a verified badge")
@@ -892,7 +894,8 @@ async def get_verified_fee():
     settings = await db.settings.find_one({}, {"_id": 0})
     settings = settings or {}
     return {"fee": float(settings.get("verified_contractor_fee", DEFAULT_VERIFIED_FEE)),
-            "worker_fee": float(settings.get("verified_worker_fee", 19.99))}
+            "worker_fee": float(settings.get("verified_worker_fee", 19.99)),
+            "sales_enabled": os.environ.get("VERIFIED_BADGE_SALES_ENABLED", "false").lower() == "true"}
 
 
 # ─── Contact Unlock ($2.99, Stripe) ──────────────────────────────────────────
