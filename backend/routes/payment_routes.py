@@ -304,7 +304,8 @@ async def stripe_payment_status(session_id: str, request: Request, current_user:
     # Check if already processed
     tx = await get_owned_tx(session_id, current_user)
     if tx and tx.get("payment_status") == "paid":
-        return {"status": "complete", "payment_status": "paid", "already_processed": True}
+        target = await db.users.find_one({"id": current_user["id"]}, {"_id": 0, "verification_application_status": 1})
+        return {"status": "complete", "payment_status": "paid", "verification_status": (target or {}).get("verification_application_status", "pending_review"), "already_processed": True}
 
     status = await stripe.get_checkout_status(session_id)
     if status.metadata.get("user_id") not in (None, current_user["id"]) and current_user.get("role") not in ("admin", "super_admin"):
@@ -766,52 +767,43 @@ async def boost_paypal_capture(order_id: str, job_id: str, current_user: dict = 
 
 @router.post("/verified-contractor/create-session")
 async def create_verified_contractor_session(request: Request, current_user: dict = Depends(get_current_user)):
+    """Create a paid verification application for contractors or subcontractor/crew accounts."""
     require_stripe_configured()
-    if current_user.get("role") != "contractor":
-        raise HTTPException(status_code=403, detail="Only contractors can purchase verification")
-    expires = _parse_dt(current_user.get("verified_expires_at"))
-    if current_user.get("is_verified_contractor") and expires and expires - datetime.now(timezone.utc) > timedelta(days=30):
+    role = current_user.get("role")
+    if role not in ("contractor", "crew"):
+        raise HTTPException(status_code=403, detail="Only contractor and worker accounts can apply for a verified badge")
+    is_worker = role == "crew"
+    plan = "verified_worker" if is_worker else "verified_contractor"
+    expiry_field = "verified_worker_expires_at" if is_worker else "verified_expires_at"
+    active_field = "is_verified_worker" if is_worker else "is_verified_contractor"
+    expires = _parse_dt(current_user.get(expiry_field))
+    if current_user.get(active_field) and expires and expires - datetime.now(timezone.utc) > timedelta(days=30):
         raise HTTPException(status_code=400, detail="Your verification is active. Renewal opens 30 days before it expires.")
-
-    # Check for existing pending transaction (prevent duplicate sessions)
     existing = await db.payment_transactions.find_one({
-        "user_id": current_user["id"],
-        "plan": "verified_contractor",
-        "payment_status": "pending"
+        "user_id": current_user["id"], "plan": plan, "payment_status": "pending"
     })
-
-    # Fetch admin-configured fee
-    settings = await db.settings.find_one({}, {"_id": 0})
-    fee = float((settings or {}).get("verified_contractor_fee", DEFAULT_VERIFIED_FEE))
-
+    if existing:
+        raise HTTPException(status_code=409, detail="A verification payment is already pending")
+    settings = await db.settings.find_one({}, {"_id": 0}) or {}
+    fee = float(settings.get("verified_worker_fee", 19.99) if is_worker else settings.get("verified_contractor_fee", DEFAULT_VERIFIED_FEE))
     body = await request.json()
     origin = _origin(request, body)
-    success_url = f"{origin}/contractor/dashboard?verified_session_id={{CHECKOUT_SESSION_ID}}"
-    cancel_url = f"{origin}/contractor/dashboard"
-
+    dashboard = "/crew/dashboard" if is_worker else "/contractor/dashboard"
+    success_url = f"{origin}{dashboard}?verified_session_id={{CHECKOUT_SESSION_ID}}"
+    cancel_url = f"{origin}{dashboard}"
     stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url=f"{origin}/api/payments/stripe/webhook")
     req = CheckoutSessionRequest(
-        amount=float(fee),
-        currency="usd",
-        success_url=success_url,
-        cancel_url=cancel_url,
-        metadata={"user_id": current_user["id"], "type": "verified_contractor", "payment_method": "stripe"}
+        amount=float(fee), currency="usd", success_url=success_url, cancel_url=cancel_url,
+        metadata={"user_id": current_user["id"], "type": plan, "payment_method": "stripe"}
     )
     session = await stripe.create_checkout_session(req)
-
     tx = {
-        "id": str(uuid.uuid4()),
-        "user_id": current_user["id"],
-        "session_id": session.session_id,
-        "amount": float(fee),
-        "currency": "usd",
-        "plan": "verified_contractor",
-        "payment_method": "stripe",
-        "payment_status": "pending",
-        "created_at": now_str()
+        "id": str(uuid.uuid4()), "user_id": current_user["id"], "session_id": session.session_id,
+        "amount": float(fee), "currency": "usd", "plan": plan, "payment_method": "stripe",
+        "payment_status": "pending", "created_at": now_str()
     }
     await db.payment_transactions.insert_one(tx)
-    return {"url": session.url, "session_id": session.session_id, "fee": fee}
+    return {"url": session.url, "session_id": session.session_id, "fee": fee, "application_type": plan}
 
 
 @router.get("/verified-contractor/status/{session_id}")
@@ -835,7 +827,7 @@ async def verified_contractor_status(session_id: str, request: Request, current_
     if status.payment_status == "paid":
         now = datetime.now(timezone.utc)
         paid_tx = await db.payment_transactions.find_one_and_update(
-            {"session_id": session_id, "plan": "verified_contractor",
+            {"session_id": session_id, "plan": {"$in": ["verified_contractor", "verified_worker"]},
              "$or": [
                  {"payment_status": "pending"},
                  {"payment_status": "processing", "processing_started_at": {"$lt": (now - timedelta(minutes=10)).isoformat()}},
@@ -844,29 +836,33 @@ async def verified_contractor_status(session_id: str, request: Request, current_
         if paid_tx:
             try:
                 user_id = paid_tx["user_id"]
-                target = await db.users.find_one({"id": user_id}, {"_id": 0, "verified_expires_at": 1}) or {}
-                current = _parse_dt(target.get("verified_expires_at"))
-                new_expiry = (max(current, now) if current else now) + timedelta(days=365)
+                application_now = now_str()
+                # Payment only submits the application. It never grants a trust badge.
                 await db.users.update_one(
                     {"id": user_id},
-                    {"$set": {"is_verified_contractor": True, "verified_at": now_str(), "verified_expires_at": new_expiry.isoformat(),
-                              "verification_expired": False}}
+                    {"$set": {
+                        "verification_application_status": "pending_review",
+                        "verification_payment_status": "paid",
+                        "verification_applied_at": application_now,
+                        "verification_payment_session_id": session_id,
+                    }}
                 )
                 await db.payment_transactions.update_one(
                     {"session_id": session_id, "payment_status": "processing"},
-                    {"$set": {"payment_status": "paid", "updated_at": now_str()},
+                    {"$set": {"payment_status": "paid", "updated_at": application_now,
+                              "fulfillment_status": "application_submitted"},
                      "$unset": {"processing_started_at": ""}})
                 try:
                     from utils.email_utils import send_verified_contractor_email
                     paid_user = await db.users.find_one({"id": user_id}, {"_id": 0, "email": 1, "name": 1, "company_name": 1})
                     if paid_user:
-                        settings = await db.settings.find_one({}, {"_id": 0})
-                        fee = float((settings or {}).get("verified_contractor_fee", DEFAULT_VERIFIED_FEE))
+                        settings = await db.settings.find_one({}, {"_id": 0}) or {}
+                        fee = float(settings.get("verified_worker_fee", 19.99) if paid_tx.get("plan") == "verified_worker" else settings.get("verified_contractor_fee", DEFAULT_VERIFIED_FEE))
                         await send_verified_contractor_email(
                             email=paid_user["email"], name=paid_user["name"],
                             company_name=paid_user.get("company_name", ""), fee=fee)
                 except Exception:
-                    logger.exception("Verified-contractor confirmation email failed")
+                    logger.exception("Verification application confirmation email failed")
             except Exception:
                 await db.payment_transactions.update_one(
                     {"session_id": session_id, "payment_status": "processing"},
@@ -877,14 +873,18 @@ async def verified_contractor_status(session_id: str, request: Request, current_
             if not latest or latest.get("payment_status") != "paid":
                 raise HTTPException(status_code=409, detail="Verification payment fulfillment is already in progress")
 
-    return {"status": status.status, "payment_status": status.payment_status}
+    application = await db.users.find_one({"id": current_user["id"]}, {"_id": 0, "verification_application_status": 1})
+    return {"status": status.status, "payment_status": status.payment_status,
+            "verification_status": (application or {}).get("verification_application_status")}
 
 
 @router.get("/verified-contractor/fee")
 async def get_verified_fee():
     """Public endpoint to get the current verification fee."""
     settings = await db.settings.find_one({}, {"_id": 0})
-    return {"fee": float((settings or {}).get("verified_contractor_fee", DEFAULT_VERIFIED_FEE))}
+    settings = settings or {}
+    return {"fee": float(settings.get("verified_contractor_fee", DEFAULT_VERIFIED_FEE)),
+            "worker_fee": float(settings.get("verified_worker_fee", 19.99))}
 
 
 # ─── Contact Unlock ($2.99, Stripe) ──────────────────────────────────────────
