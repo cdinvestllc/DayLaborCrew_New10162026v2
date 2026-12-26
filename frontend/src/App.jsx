@@ -18,6 +18,7 @@ const GuestJobPage = React.lazy(() => import("./pages/GuestJobPage"));
 const LegalPage = React.lazy(() => import("./pages/LegalPage"));
 const AdvertiserPage = React.lazy(() => import("./pages/AdvertiserPage"));
 const PublicProfilePage = React.lazy(() => import("./pages/PublicProfilePage"));
+const MessagesPage = React.lazy(() => import("./pages/MessagesPage"));
 const VerifiedContractorsPage = React.lazy(() => import("./pages/VerifiedContractorsPage"));
 const AppSettingsPage = React.lazy(() => import("./pages/AppSettingsPage"));
 const OurAppPage = React.lazy(() => import("./pages/OurAppPage"));
@@ -97,6 +98,7 @@ function AppRoutes() {
         </ProtectedRoute>
       } />
       <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
+      <Route path="/messages" element={<ProtectedRoute roles={["crew", "contractor"]}><MessagesPage /></ProtectedRoute>} />
       <Route path="/subscription" element={<ProtectedRoute><SubscriptionPage /></ProtectedRoute>} />
       <Route path="/advertise" element={<AdvertiserPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
