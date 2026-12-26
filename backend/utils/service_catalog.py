@@ -158,6 +158,15 @@ async def ensure_service_catalog() -> None:
 
     marker = await db.system_migrations.find_one({"_id": "service_catalog_v1"})
     if marker:
+        # Idempotent follow-up for environments that already ran the original
+        # catalog migration before required service selection was introduced.
+        await db.users.update_many(
+            {
+                "role": {"$in": ["crew", "contractor"]},
+                "$or": [{"service_ids": {"$exists": False}}, {"service_ids": {"$size": 0}}],
+            },
+            {"$set": {"service_selection_required": True}},
+        )
         return
 
     services = await db.service_catalog.find({}, {"_id": 0}).to_list(10000)
