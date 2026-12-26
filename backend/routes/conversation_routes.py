@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 
 from auth import get_current_user
 from database import db
-from utils.profile_view import build_user_view, reputation, rating_breakdown
+from utils.profile_view import build_user_view, reputation, rating_breakdown, has_contact_access
 
 router = APIRouter()
 
@@ -35,6 +35,8 @@ async def _conversation_view(doc: dict, viewer: dict, include_profile: bool = Fa
     other = await db.users.find_one({"id": other_id, "is_active": True}, {"_id": 0, "password_hash": 0})
     if not other or not _profile_pair_allowed(viewer.get("role"), other.get("role")):
         raise HTTPException(status_code=404, detail="Conversation not found")
+    if not await has_contact_access(viewer, other):
+        raise HTTPException(status_code=402, detail="Messaging is locked until the required paid contact or job connection is unlocked")
     item = {k: v for k, v in doc.items() if k != "_id"}
     item["other_profile"] = await build_user_view(other, viewer, include_coords=False)
     try:
@@ -77,6 +79,8 @@ async def start_conversation(data: ConversationStart, current_user: dict = Depen
         raise HTTPException(status_code=404, detail="This profile is not available in your app")
     if recipient["id"] == current_user["id"]:
         raise HTTPException(status_code=400, detail="You cannot message your own profile")
+    if not await has_contact_access(current_user, recipient):
+        raise HTTPException(status_code=402, detail="Messaging is locked. Complete the required paid application/contact unlock or eligible job connection first.")
 
     contractor_id = current_user["id"] if sender_role == "contractor" else recipient["id"]
     crew_id = current_user["id"] if sender_role == "crew" else recipient["id"]
@@ -177,6 +181,8 @@ async def reply_conversation(thread_id: str, data: ConversationReply, current_us
     other = await db.users.find_one({"id": other_id, "is_active": True}, {"_id": 0, "id": 1, "role": 1})
     if not other or not _profile_pair_allowed(role, other.get("role")):
         raise HTTPException(status_code=404, detail="Conversation not found")
+    if not await has_contact_access(current_user, other):
+        raise HTTPException(status_code=402, detail="Messaging is locked until the required paid contact or job connection is unlocked")
 
     now = datetime.now(timezone.utc).isoformat()
     reply = {
