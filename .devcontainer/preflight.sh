@@ -40,7 +40,7 @@ check "Python dependency consistency" uv pip check --python .venv/bin/python
 check "Frontend dependencies" test -d frontend/node_modules
 check "Frontend lockfile v3" node -e 'const p=require("./frontend/package-lock.json"); if(p.lockfileVersion!==3) process.exit(1); console.log("lockfileVersion "+p.lockfileVersion)'
 check "No backend .env" bash -c '! test -f backend/.env'
-warn_check "Emergent private SDK" .venv/bin/python -c 'import emergentintegrations; print("Emergent SDK import available")'
+check "AI provider adapter" .venv/bin/python -c 'import sys; sys.path.insert(0, "backend"); from utils.ai_provider import resolve_ai_provider; print("provider: " + (resolve_ai_provider() or "rules-based fallback"))'
 
 printf '\nDisk: '; df -h . | tail -n 1
 printf 'Memory: '; free -h | awk '/Mem:/ {print $2 " total, " $7 " available"}'
