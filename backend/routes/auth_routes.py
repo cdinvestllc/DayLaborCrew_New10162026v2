@@ -88,8 +88,8 @@ async def register(data: UserCreate, request: Request, response: Response):
 
     await ensure_service_catalog()
     requested_service_ids = list(dict.fromkeys(data.service_ids or []))
-    if data.role == "crew" and not requested_service_ids:
-        raise HTTPException(status_code=400, detail="Choose at least one skill, trade, or service from the Service Catalog")
+    if not requested_service_ids:
+        raise HTTPException(status_code=400, detail="Choose at least one service from the Service Catalog")
     selected_services = []
     if requested_service_ids:
         service_docs = await db.service_catalog.find(
