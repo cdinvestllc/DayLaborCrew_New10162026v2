@@ -402,7 +402,7 @@ export default function CrewDashboard() {
             <button onClick={startVerifiedCheckout} disabled={verifiedLoading || !verifiedSalesEnabled}
               className="rounded-xl bg-white text-[#0000FF] px-4 py-2.5 text-sm font-extrabold disabled:opacity-60"
               data-testid="worker-get-verified-button">
-              {verifiedLoading ? "Loading..." : verifiedSalesEnabled ? `Apply — ${verifiedFee.toFixed(2)} / year` : "Verified Badge — Opening Soon"}
+              {verifiedLoading ? "Loading..." : verifiedSalesEnabled ? `Apply — $${verifiedFee.toFixed(2)} / year` : "Verified Badge — Opening Soon"}
             </button>
           </div>
         )}
