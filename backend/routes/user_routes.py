@@ -34,8 +34,11 @@ async def update_profile(data: ProfileUpdate, current_user: dict = Depends(get_c
     )
     if service_selection_requested:
         await ensure_service_catalog()
-        services = await db.service_catalog.find({"is_active": True}, {"_id": 0}).to_list(1000)
-        by_id, by_name = build_service_lookup(services)
+        all_services = await db.service_catalog.find({}, {"_id": 0}).to_list(1000)
+        all_by_id, _ = build_service_lookup(all_services)
+        active_services = [item for item in all_services if item.get("is_active", True)]
+        _, by_name = build_service_lookup(active_services)
+        existing_service_ids = set(current_user.get("service_ids") or [])
         requested_ids = list(dict.fromkeys(data.service_ids or [])) if data.service_ids is not None else []
         if data.service_ids is None:
             legacy_labels = ([data.trade] if data.trade else []) + list(data.skills or [])
@@ -43,16 +46,20 @@ async def update_profile(data: ProfileUpdate, current_user: dict = Depends(get_c
                 match = by_name.get(slugify_service(str(label)))
                 if match and match["id"] not in requested_ids:
                     requested_ids.append(match["id"])
-        if any(service_id not in by_id for service_id in requested_ids):
+        if any(
+            service_id not in all_by_id or
+            (not all_by_id[service_id].get("is_active", True) and service_id not in existing_service_ids)
+            for service_id in requested_ids
+        ):
             raise HTTPException(status_code=400, detail="One or more selected services are unavailable. Refresh the Service Catalog and try again.")
         # Profile edits must allow saving contact, bio, location, and other fields
         # even when the worker has not selected a service yet. Registration has
         # its own required-service check.
         primary_id = data.primary_service_id if data.primary_service_id in requested_ids else (requested_ids[0] if requested_ids else None)
-        selected = [by_id[service_id] for service_id in requested_ids]
+        selected = [all_by_id[service_id] for service_id in requested_ids]
         update["service_ids"] = requested_ids
         update["primary_service_id"] = primary_id
-        update["trade"] = by_id[primary_id]["name"] if primary_id else ""
+        update["trade"] = all_by_id[primary_id]["name"] if primary_id else ""
         update["skills"] = [item["name"] for item in selected]
     update.pop("trade", None) if not service_selection_requested else None
     update.pop("skills", None) if not service_selection_requested else None
