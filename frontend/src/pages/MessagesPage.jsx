@@ -119,7 +119,7 @@ export default function MessagesPage() {
       if (active) setError(e?.response?.data?.detail || (isSpanish ? "No hay una conexión de trabajo pagada disponible." : "No eligible paid job connection is available."));
     });
     return () => { active = false; };
-  }, [recipientId, user?.role, isSpanish]);
+  }, [recipientId, jobId, user?.role, isSpanish]);
 
   const openThread = async (thread) => {
     setLoadingThread(true); setError("");
