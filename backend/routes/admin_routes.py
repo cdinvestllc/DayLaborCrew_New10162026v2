@@ -1163,6 +1163,8 @@ async def review_verified_worker(user_id: str, request: Request, admin: dict = D
         raise HTTPException(status_code=404, detail="Worker not found")
     if approve and (user.get("verification_payment_status") != "paid" or user.get("verification_application_status") != "pending_review"):
         raise HTTPException(status_code=409, detail="A paid application awaiting review is required before approval")
+    if approve and body.get("review_attestation") is not True:
+        raise HTTPException(status_code=400, detail="Admin review attestation is required before granting a Verified Badge")
     now = datetime.now(timezone.utc)
     if approve:
         update_fields = {
