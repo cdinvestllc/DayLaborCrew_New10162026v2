@@ -80,6 +80,7 @@ export default function ContractorDashboard() {
     title: "", description: "", task_type: "short_shift", trade: "", crew_needed: 1,
     start_time: "", end_time: "", pay_rate: "", address: "", is_emergency: false, lat: null, lng: null, city: "", state: "", images: []
   });
+  const [jobPostRequestKey, setJobPostRequestKey] = useState(() => window.crypto?.randomUUID?.() || String(Date.now()) + "-" + String(Math.random()));
 
   const fetchJobs = useCallback(async () => {
     try {
@@ -173,8 +174,9 @@ export default function ContractorDashboard() {
         ...jobForm,
         crew_needed: Number(jobForm.crew_needed),
         pay_rate: Number(jobForm.pay_rate)
-      });
-      toast.success("Job posted! Workers will be notified instantly.");
+      }, { headers: { "Idempotency-Key": jobPostRequestKey } });
+      toast.success("Job posted! $7.50 was deducted from your wallet. Workers will be notified instantly.");
+      setJobPostRequestKey(window.crypto?.randomUUID?.() || String(Date.now()) + "-" + String(Math.random()));
       setShowJobForm(false);
       setJobForm({ title: "", description: "", task_type: "short_shift", trade: "", crew_needed: 1, start_time: "", end_time: "", pay_rate: "", address: "", is_emergency: false, lat: null, lng: null, city: "", state: "", images: [] });
       fetchJobs();
