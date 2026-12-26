@@ -148,13 +148,14 @@ export default function CrewDashboard() {
   const [flyToCoords, setFlyToCoords] = useState(null);
   const [gettingLocation, setGettingLocation] = useState(false);
   const [verifiedFee, setVerifiedFee] = useState(19.99);
+  const [verifiedSalesEnabled, setVerifiedSalesEnabled] = useState(false);
   const [verifiedLoading, setVerifiedLoading] = useState(false);
   const [pollingVerified, setPollingVerified] = useState(false);
 
   const profileComplete = user?.name && user?.trade && user?.phone && (user?.skills?.length > 0);
   useEffect(() => {
     axios.get(`${API}/payments/verified-contractor/fee`)
-      .then(r => setVerifiedFee(Number(r.data.worker_fee || 19.99)))
+      .then(r => { setVerifiedFee(Number(r.data.worker_fee || 19.99)); setVerifiedSalesEnabled(Boolean(r.data.sales_enabled)); })
       .catch(() => {});
   }, []);
 
@@ -398,10 +399,10 @@ export default function CrewDashboard() {
               <p className="font-extrabold text-white flex items-center gap-2"><ShieldCheck className="w-5 h-5" /> Get your Verified Badge</p>
               <p className="text-xs text-blue-100 mt-1">Show clients that DayLaborCrew reviewed your identity and profile. This is separate from a background check and approval is not automatic.</p>
             </div>
-            <button onClick={startVerifiedCheckout} disabled={verifiedLoading}
+            <button onClick={startVerifiedCheckout} disabled={verifiedLoading || !verifiedSalesEnabled}
               className="rounded-xl bg-white text-[#0000FF] px-4 py-2.5 text-sm font-extrabold disabled:opacity-60"
               data-testid="worker-get-verified-button">
-              {verifiedLoading ? "Loading..." : `Apply — $${verifiedFee.toFixed(2)} / year`}
+              {verifiedLoading ? "Loading..." : verifiedSalesEnabled ? `Apply — ${verifiedFee.toFixed(2)} / year` : "Verified Badge — Opening Soon"}
             </button>
           </div>
         )}
