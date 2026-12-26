@@ -12,6 +12,7 @@ const TYPE_ICON = {
   job_cancelled: { icon: X, color: "text-red-500", bg: "bg-red-50 dark:bg-red-950" },
   job_suspended: { icon: Briefcase, color: "text-amber-500", bg: "bg-amber-50 dark:bg-amber-950" },
   admin_message: { icon: MessageSquare, color: "text-green-500", bg: "bg-green-50 dark:bg-green-950" },
+  marketplace_message: { icon: MessageSquare, color: "text-sky-500", bg: "bg-sky-50 dark:bg-sky-950" },
   default: { icon: Bell, color: "text-slate-500", bg: "bg-slate-100 dark:bg-slate-800" },
 };
 
@@ -119,6 +120,9 @@ export default function NotificationBell() {
     } else if (n.type === "admin_message" && n.thread_id) {
       setOpen(false);
       navigate("/profile?tab=messages");
+    } else if (n.type === "marketplace_message" && n.thread_id) {
+      setOpen(false);
+      navigate("/messages");
     }
   };
 
