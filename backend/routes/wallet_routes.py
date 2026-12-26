@@ -159,10 +159,10 @@ async def admin_set_provider(
         raise HTTPException(status_code=404, detail="Unknown payment provider")
     state = await provider_state()
     gates = state["providers"][provider]["gates"]
-    if data.enabled and (not all(gates.values()) or not WALLET_ADAPTER_READY[provider]):
+    if data.enabled and (not all(gates.values()) or not WALLET_ADAPTER_READY[provider] or not state["providers"][provider]["configured"]):
         raise HTTPException(
             status_code=409,
-            detail="Provider cannot be enabled until its adapter is implemented and its written approval, sandbox, webhook, and live-approval gates pass.",
+            detail="Provider cannot be enabled until its adapter and credentials are ready and its written approval, sandbox, webhook, and live-approval gates pass.",
         )
     settings = await db.settings.find_one({}, {"_id": 1}) or {}
     before = bool((await db.settings.find_one({}, {"wallet_provider_controls": 1}) or {}).get(
