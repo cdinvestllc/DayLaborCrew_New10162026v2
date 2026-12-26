@@ -9,9 +9,6 @@ from database import db
 from auth import get_current_user
 from models import CheckoutRequest
 from utils.email_utils import send_subscription_email
-from emergentintegrations.payments.stripe.checkout import (
-    StripeCheckout, CheckoutSessionRequest, CheckoutSessionResponse, CheckoutStatusResponse
-)
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -155,6 +152,32 @@ def require_stripe_configured():
         raise HTTPException(status_code=503, detail="Stripe is not configured")
 
 
+def _load_stripe_checkout_sdk():
+    """Load the private Stripe adapter only when a configured Stripe route is used."""
+    try:
+        from emergentintegrations.payments.stripe.checkout import (
+            StripeCheckout as StripeCheckoutClient,
+            CheckoutSessionRequest as StripeSessionRequest,
+        )
+    except ImportError as exc:
+        logger.warning("Stripe checkout integration unavailable: %s", type(exc).__name__)
+        raise HTTPException(
+            status_code=503,
+            detail="Stripe checkout is unavailable in this environment",
+        ) from exc
+    return StripeCheckoutClient, StripeSessionRequest
+
+
+def _new_stripe_client(**kwargs):
+    stripe_checkout, _ = _load_stripe_checkout_sdk()
+    return stripe_checkout(**kwargs)
+
+
+def _new_stripe_session_request(**kwargs):
+    _, session_request = _load_stripe_checkout_sdk()
+    return session_request(**kwargs)
+
+
 async def resolve_plan_price(plan: str) -> dict:
     """Get plan with DB-overridden prices."""
     if plan not in PLANS:
@@ -279,8 +302,8 @@ async def stripe_create_session(data: CheckoutRequest, current_user: dict = Depe
     success_url = f"{origin}/subscription?session_id={{CHECKOUT_SESSION_ID}}&method=stripe"
     cancel_url = f"{origin}/subscription"
 
-    stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url=f"{origin}/api/payments/stripe/webhook")
-    req = CheckoutSessionRequest(
+    stripe = _new_stripe_client(api_key=STRIPE_API_KEY, webhook_url=f"{origin}/api/payments/stripe/webhook")
+    req = _new_stripe_session_request(
         amount=float(final_amount),
         currency="usd",
         success_url=success_url,
@@ -620,7 +643,6 @@ async def boost_job_stripe(job_id: str, request: Request, current_user: dict = D
     cancel_url = f"{origin}/contractor/dashboard"
 
     stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url=f"{origin}/api/payments/stripe/webhook")
-    from emergentintegrations.payments.stripe.checkout import CheckoutSessionRequest
     req = CheckoutSessionRequest(
         amount=BOOST_PRICE,
         currency="usd",
