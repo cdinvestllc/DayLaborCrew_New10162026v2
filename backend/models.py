@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any
-from pydantic import BaseModel, Field, EmailStr
+from pydantic import BaseModel, Field, EmailStr, field_validator
 
 
 def utc_now_str() -> str:
@@ -48,6 +48,13 @@ class Certification(BaseModel):
 
 
 class ProfileUpdate(BaseModel):
+    @field_validator("username", mode="before")
+    @classmethod
+    def blank_optional_username_is_none(cls, value):
+        # Profile forms may submit an empty optional username while changing
+        # unrelated fields. Treat it as omitted rather than rejecting the update.
+        return None if isinstance(value, str) and not value.strip() else value
+
     name: Optional[str] = None
     display_name_mode: Optional[str] = Field(None, pattern="^(real_name|username)$")
     username: Optional[str] = Field(None, min_length=3, max_length=24, pattern="^[A-Za-z0-9_]+$")
