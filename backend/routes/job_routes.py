@@ -9,6 +9,7 @@ from models import JobCreate, JobUpdate, RatingCreate
 from utils.geocoding import geocode_address, valid_coords, distance_between
 from utils.email_utils import send_job_completion_email
 from utils.ai_utils import generate_smart_job_matches
+from utils.service_catalog import ensure_service_catalog, find_active_service, service_fee_snapshot
 from typing import Optional
 import logging
 
@@ -48,12 +49,16 @@ async def create_job(
     if current_user["role"] != "contractor":
         raise HTTPException(status_code=403, detail="Only contractors can post jobs")
 
-    # The trade must be present in the active service catalog; this prevents
-    # paid listings from bypassing marketplace categories.
-    catalog_names = [data.trade, "Concrete/Masonry"] if data.trade == "Masonry" else [data.trade]
-    catalog_trade = await db.trades.find_one({"name": {"$in": catalog_names}, "is_active": {"$ne": False}}, {"_id": 1})
-    if not catalog_trade:
-        raise HTTPException(status_code=400, detail="Choose an active service category")
+    # One canonical catalog powers job categories; support legacy text only as
+    # a compatibility alias while older clients are being upgraded.
+    await ensure_service_catalog()
+    service = await find_active_service(service_id=data.service_id, name=data.trade)
+    if not service:
+        raise HTTPException(status_code=400, detail="Choose an active category from the Service Catalog")
+    service_snapshot = service_fee_snapshot(service)
+    service_name = service["name"]
+    post_fee_cents = int(service_snapshot["job_request_fee_cents"])
+    application_fee_cents = int(service_snapshot["application_fee_cents"])
 
     coords = valid_coords(data.lat, data.lng)
     if coords:
@@ -101,7 +106,7 @@ async def create_job(
 
     from utils.wallet import debit_wallet
     ledger_entry = await debit_wallet(
-        current_user["id"], 750, purpose="job_post",
+        current_user["id"], post_fee_cents, purpose="job_post",
         reference_id=job_id, idempotency_key="job-post:" + request_key,
     )
     job_doc = {
@@ -110,12 +115,17 @@ async def create_job(
         "contractor_name": current_user.get("company_name") or current_user["name"],
         "contractor_photo": current_user.get("logo") or current_user.get("profile_photo"),
         "title": data.title, "description": data.description,
-        "task_type": data.task_type, "trade": data.trade, "crew_needed": data.crew_needed,
+        "task_type": data.task_type, "trade": service_name, "crew_needed": data.crew_needed,
+        "service_id": service["id"], "service_number": service["service_number"],
+        "service_code": service["service_code"], "service_name": service_name,
+        "service_slug": service["slug"], "service_category": service["category"],
+        "application_fee_cents": application_fee_cents,
+        "job_request_fee_cents": post_fee_cents,
         "crew_accepted": [], "start_time": data.start_time, "end_time": data.end_time,
         "pay_rate": data.pay_rate, "location": location, "status": "open",
         "is_emergency": data.is_emergency, "created_at": now_str(), "completed_at": None,
         "rated_crew": [], "rated_by_crew": [], "invited_crew": [], "images": images,
-        "wallet_post_paid": True, "post_fee_cents": 750,
+        "wallet_post_paid": True, "post_fee_cents": post_fee_cents,
         "post_payment_ledger_id": ledger_entry["id"],
         "post_payment_request_key": request_key,
     }
