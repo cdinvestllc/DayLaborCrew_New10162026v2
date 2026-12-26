@@ -61,7 +61,8 @@ PY
 fi
 
 if [[ -n "${CODESPACE_NAME:-}" && -n "${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-}" ]]; then
-  export VITE_BACKEND_URL="https://$CODESPACE_NAME-8000.$GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN"
+  # Browser requests stay same-origin on port 3000; Vite proxies them to private port 8000.
+  export VITE_BACKEND_URL=""
 else
   export VITE_BACKEND_URL="${VITE_BACKEND_URL:-http://localhost:8000}"
 fi
