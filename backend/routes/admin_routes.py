@@ -1169,6 +1169,8 @@ async def list_verified_workers(admin: dict = Depends(require_admin), status: st
     if status not in ("pending_review", "approved", "rejected", "revoked", "expired"):
         raise HTTPException(status_code=400, detail="Invalid verification status")
     query = {"role": "crew", "verification_application_status": status}
+    if status == "rejected":
+        query["verification_refund_required"] = True
     docs = await db.users.find(query, {"_id": 0, "password_hash": 0}).limit(min(max(limit, 1), 200)).to_list(min(max(limit, 1), 200))
     return docs
 
@@ -1216,6 +1218,25 @@ async def review_verified_worker(user_id: str, request: Request, admin: dict = D
     return {"message": "Worker verification updated", "is_verified_worker": approve,
             "verification_application_status": update_fields["verification_application_status"]}
 
+
+@router.put("/verified-workers/{user_id}/refund")
+async def record_verified_worker_refund(user_id: str, request: Request, admin: dict = Depends(require_admin)):
+    body = await request.json()
+    reference = str(body.get("refund_reference", "")).strip()[:200]
+    if not reference:
+        raise HTTPException(status_code=400, detail="Provider refund reference is required")
+    user = await db.users.find_one({"id": user_id, "role": "crew", "verification_application_status": "rejected", "verification_refund_required": True}, {"_id": 0, "id": 1})
+    if not user:
+        raise HTTPException(status_code=404, detail="No rejected application awaiting refund was found")
+    now = datetime.now(timezone.utc).isoformat()
+    await db.users.update_one({"id": user_id}, {"$set": {
+        "verification_refund_required": False,
+        "verification_refunded_at": now,
+        "verification_refund_reference": reference,
+    }})
+    await log_activity(request, admin, "record_verified_worker_refund", target_type="user", target_id=user_id,
+                       details=f"provider_refund_reference={reference}")
+    return {"message": "Refund recorded"}
 
 # ─── Push Notification Subscriptions ─────────────────────────────────────────
 
