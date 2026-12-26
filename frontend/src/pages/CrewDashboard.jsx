@@ -369,7 +369,7 @@ export default function CrewDashboard() {
     : jobs;
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#020617]" style={{ fontFamily: "Inter, sans-serif" }}>
+    <div className="crew-dashboard min-h-screen bg-slate-50 dark:bg-[#020617]" style={{ fontFamily: "Inter, sans-serif" }}>
       <Navbar />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
@@ -434,7 +434,7 @@ export default function CrewDashboard() {
         )}
 
         {/* Header */}
-        <div className="flex items-center justify-between mb-4">
+        <div className="crew-dashboard__header flex items-center justify-between mb-4">
           <div>
             <h1 className="text-2xl font-extrabold text-[#050A30] dark:text-white" style={{ fontFamily: "Manrope, sans-serif" }}>
               {t(new Date().getHours() < 12 ? "Good morning" : new Date().getHours() < 18 ? "Good afternoon" : "Good evening")}, {user?.name?.split(" ")[0]}!
@@ -445,7 +445,7 @@ export default function CrewDashboard() {
               <span className="px-2 py-0.5 bg-[#050A30] text-white text-xs rounded-full font-semibold capitalize">{user?.role}</span>
             </p>
           </div>
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="crew-dashboard__actions flex items-center gap-2 flex-wrap">
             {/* Availability Toggle */}
             <button
               onClick={toggleAvailability}
@@ -504,7 +504,7 @@ export default function CrewDashboard() {
         </div>
 
         {/* Geo Controls */}
-        <div className="flex flex-wrap gap-2 mb-3">
+        <div className="crew-dashboard__geo-controls flex flex-wrap gap-2 mb-3">
           <select
             value={selectedState}
             onChange={handleStateChange}
@@ -537,7 +537,7 @@ export default function CrewDashboard() {
         </div>
 
         {/* Trade Filters */}
-        <div className="flex flex-wrap gap-2 mb-4">
+        <div className="crew-dashboard__trade-filters flex flex-wrap gap-2 mb-4">
           {trades.map(t => (
             <button
               key={t}
@@ -565,8 +565,8 @@ export default function CrewDashboard() {
         </div>
 
         {/* Main Content */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div className="lg:col-span-2">
+        <div className="crew-dashboard__layout grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className="crew-dashboard__map-column lg:col-span-2 min-w-0">
             {view === "map" ? (
               <MapComponent
                 jobs={visibleJobs}
@@ -624,7 +624,7 @@ export default function CrewDashboard() {
           </div>
 
           {/* Sidebar */}
-          <div className="space-y-4">
+          <div className="crew-dashboard__sidebar min-w-0 space-y-4">
             <div className="card p-4">
               <h3 className="font-bold text-[#050A30] dark:text-white text-sm mb-3" style={{ fontFamily: "Manrope, sans-serif" }}>{t("Your Stats")}</h3>
               <div className="grid grid-cols-2 gap-3">
