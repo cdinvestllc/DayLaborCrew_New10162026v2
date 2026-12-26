@@ -252,22 +252,10 @@ async def startup_event():
         })
         logger.info("Default settings created")
 
-    # Init default trades
-    existing_trades = await db.trades.count_documents({})
-    if existing_trades == 0:
-        default_trades = [
-            "General Labor", "Carpentry", "Electrical", "Plumbing", "HVAC",
-            "Painting", "Roofing", "Landscaping", "Concrete/Masonry", "Welding",
-            "Flooring", "Drywall", "Demolition", "Moving/Hauling", "Cleaning",
-            "Fencing", "Tile Work", "Insulation", "Glass/Windows", "Other"
-        ]
-        now = datetime.now(timezone.utc).isoformat()
-        trade_docs = [
-            {"id": str(uuid.uuid4()), "name": t, "is_active": True, "created_at": now}
-            for t in default_trades
-        ]
-        await db.trades.insert_many(trade_docs)
-        logger.info(f"Default trades created: {len(trade_docs)}")
+    # Initialize the canonical catalog and migrate legacy trade/skill references.
+    from utils.service_catalog import ensure_service_catalog
+    await ensure_service_catalog()
+    logger.info("Canonical Service Catalog initialized")
 
     # Init CMS content
     cms_pages = ["terms", "privacy", "guidelines"]
