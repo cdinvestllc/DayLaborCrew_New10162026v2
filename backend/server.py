@@ -185,6 +185,11 @@ async def startup_event():
     try:
         from routes.payment_routes import migrate_legacy_plans
         await migrate_legacy_plans()
+        now_iso = datetime.now(timezone.utc).isoformat()
+        await db.users.update_many(
+            {"role": "crew", "is_verified_worker": True, "verified_worker_expires_at": {"$lte": now_iso}},
+            {"$set": {"is_verified_worker": False, "verification_application_status": "expired"}}
+        )
         async for c in db.users.find({"is_verified_contractor": True, "verified_expires_at": {"$exists": False}}, {"_id": 0, "id": 1, "verified_at": 1}):
             try:
                 start = datetime.fromisoformat(c.get("verified_at") or "")
