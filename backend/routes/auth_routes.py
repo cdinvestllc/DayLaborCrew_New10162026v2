@@ -59,12 +59,16 @@ async def fetch_facebook_profile(access_token: str, request: Request) -> dict:
             token_data = debug_payload.get("data") if isinstance(debug_payload, dict) else None
             if not isinstance(token_data, dict):
                 raise HTTPException(status_code=401, detail="Facebook sign-in failed. Please try again.")
-            expires_at = int(token_data.get("expires_at") or 0)
+            try:
+                expires_at = int(token_data.get("expires_at") or 0)
+            except (TypeError, ValueError):
+                expires_at = -1
             if (
                 token_data.get("is_valid") is not True
                 or str(token_data.get("app_id") or "") != FACEBOOK_APP_ID
                 or token_data.get("type") != "USER"
                 or not token_data.get("user_id")
+                or expires_at < 0
                 or (expires_at and expires_at <= int(time.time()))
             ):
                 log_security_event("facebook_token_rejected", request, reason="invalid_or_wrong_app")
@@ -89,6 +93,8 @@ async def fetch_facebook_profile(access_token: str, request: Request) -> dict:
     except (ValueError, TypeError):
         raise HTTPException(status_code=401, detail="Facebook sign-in failed. Please try again.")
 
+    if not isinstance(profile, dict):
+        raise HTTPException(status_code=401, detail="Facebook sign-in failed. Please try again.")
     facebook_user_id = str(profile.get("id") or "")
     if not facebook_user_id or facebook_user_id != str(token_data.get("user_id")):
         log_security_event("facebook_profile_rejected", request, reason="subject_mismatch")
