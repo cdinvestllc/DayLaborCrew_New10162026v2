@@ -189,6 +189,7 @@ export default function VerifiedContractorsPage() {
             {pageSettings.verified_page_header}
           </h1>
           <p className="text-[#7EC8E3] text-lg" data-testid="verified-page-tagline">{pageSettings.verified_page_tagline}</p>
+          <p className="text-blue-100/80 text-xs mt-3 max-w-2xl mx-auto">A Verified badge means DayLaborCrew reviewed account and profile information. It is not a background check, license verification, insurance confirmation, or a guarantee of work quality.</p>
         </div>
       </div>
 
