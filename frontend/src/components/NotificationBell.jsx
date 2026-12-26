@@ -34,6 +34,7 @@ export default function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [unread, setUnread] = useState(0);
+  const [preferences, setPreferences] = useState({ soundAlerts: true, browserNotifications: false });
   const dropdownRef = useRef(null);
   const pollRef = useRef(null);
   const prevUnreadRef = useRef(0);
@@ -56,17 +57,26 @@ export default function NotificationBell() {
     } catch {}
   };
 
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    axios.get(`${API}/users/preferences`).then(res => {
+      if (active) setPreferences(res.data || {});
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [user]);
+
   const fetchNotifications = useCallback(async () => {
     if (!user) return;
     try {
       const res = await axios.get(`${API}/jobs/notifications/me`);
       const newUnread = res.data.unread || 0;
-      if (newUnread > prevUnreadRef.current && prevUnreadRef.current >= 0) playChaChing();
+      if (newUnread > prevUnreadRef.current && prevUnreadRef.current >= 0 && preferences.soundAlerts !== false) playChaChing();
       prevUnreadRef.current = newUnread;
       setNotifications(res.data.notifications || []);
       setUnread(newUnread);
     } catch {}
-  }, [user]);
+  }, [user, preferences.soundAlerts]);
 
   useEffect(() => {
     if (!user) return;
@@ -198,11 +208,10 @@ export default function NotificationBell() {
               );
             })}
           </div>
-          {notifications.length > 0 && (
-            <div className="px-4 py-2 border-t border-slate-100 dark:border-slate-800 text-center">
-              <p className="text-xs text-slate-400">{notifications.length} total</p>
-            </div>
-          )}
+          <div className="px-4 py-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+            <p className="text-xs text-slate-400">{notifications.length} total</p>
+            <button onClick={() => { setOpen(false); navigate("/settings/app"); }} className="text-xs font-semibold text-[#0000FF] hover:underline">Manage preferences</button>
+          </div>
         </div>
       )}
     </div>
