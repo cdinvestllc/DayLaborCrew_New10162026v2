@@ -121,3 +121,34 @@ def test_wallet_refund_is_idempotent_and_reverses_one_debit(monkeypatch):
     assert len([entry for entry in ledger.docs if entry["entry_type"] == "refund"]) == 1
     assert wallet.db.job_applications.docs[0]["status"] == "refunded"
     assert wallet.db.wallet_refund_audit.docs[0]["actor_id"] == "admin"
+
+def test_worker_application_uses_job_service_fee_snapshot(monkeypatch):
+    from routes import wallet_routes
+
+    wallet, accounts, ledger = fake_wallet(monkeypatch, 1000)
+    jobs = Collection([{
+        "id": "job-service-fee",
+        "status": "open",
+        "contractor_id": "client",
+        "wallet_post_paid": True,
+        "application_fee_cents": 425,
+    }])
+    applications = Collection()
+    notifications = Collection()
+    monkeypatch.setattr(wallet_routes, "db", types.SimpleNamespace(
+        jobs=jobs, job_applications=applications, notifications=notifications,
+    ))
+
+    async def debit(*args, **kwargs):
+        return await wallet.debit_wallet(*args, **kwargs)
+
+    monkeypatch.setattr(wallet_routes, "debit_wallet", debit)
+    result = asyncio.run(wallet_routes.apply_to_job(
+        "job-service-fee", "request-service-fee", {"id": "worker", "role": "crew"}
+    ))
+
+    assert result["fee_cents"] == 425
+    assert applications.docs[0]["fee_cents"] == 425
+    assert accounts.docs[0]["balance_cents"] == 575
+    assert ledger.docs[0]["amount_cents"] == 425
+
