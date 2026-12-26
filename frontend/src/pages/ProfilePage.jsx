@@ -9,13 +9,9 @@ import axios from "axios";
 import { Camera, Star, Gift, Copy, Check, Edit2, Save, MapPin, Phone, Briefcase, User, Plus, X, Image, MessageSquare, Shield } from "lucide-react";
 import SafeImage from "../components/SafeImage";
 import { resolveImageUrl } from "../lib/media";
+import ServiceCatalogPicker from "../components/ServiceCatalogPicker";
 
 const API = `${import.meta.env.REACT_APP_BACKEND_URL}/api`;
-
-const TRADES = ["Carpentry", "Electrical", "Plumbing", "Painting", "Landscaping", "Masonry", "HVAC", "Roofing", "Drywall", "General Labor", "Demolition", "Concrete"];
-
-const ALL_SKILLS = ["Framing", "Drywall", "Painting", "Flooring", "Roofing", "Electrical Work", "Plumbing", "Landscaping", "Concrete", "Welding", "HVAC", "Demolition", "Tile Setting", "Cabinetry", "Deck Building"];
-
 
 function MessagesPanel({ user }) {
   const [threads, setThreads] = useState([]);
@@ -109,7 +105,7 @@ export default function ProfilePage() {
   const [referralInfo, setReferralInfo] = useState(null);
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [newSkill, setNewSkill] = useState("");
+  const [serviceCatalog, setServiceCatalog] = useState([]);
   const [portfolioUploading, setPortfolioUploading] = useState(false);
   const [portfolio, setPortfolio] = useState([]);
   const [privacy, setPrivacy] = useState({});
@@ -135,6 +131,15 @@ export default function ProfilePage() {
   }, []);
 
   useEffect(() => {
+    axios.get(`${API}/public/services`)
+      .then(response => setServiceCatalog(response.data || []))
+      .catch(error => {
+        console.error("Service Catalog load failed:", error?.response?.data || error);
+        toast.error("Could not load the Service Catalog. Try refreshing the page.");
+      });
+  }, []);
+
+  useEffect(() => {
     if (user) {
       setForm({
         name: user.name || "",
@@ -142,8 +147,8 @@ export default function ProfilePage() {
         display_name_mode: user.display_name_mode || "real_name",
         phone: user.phone || "",
         bio: user.bio || "",
-        trade: user.trade || "",
-        skills: user.skills || [],
+        service_ids: user.service_ids || [],
+        primary_service_id: user.primary_service_id || user.service_ids?.[0] || null,
         company_name: user.company_name || "",
         availability: user.availability !== false,
         address: user.address || "",
@@ -170,6 +175,10 @@ export default function ProfilePage() {
     try {
       const payload = {
         ...form,
+        // The catalog IDs are authoritative. Never submit duplicate free-text
+        // skill/trade fields from the legacy profile editor.
+        trade: undefined,
+        skills: undefined,
         // Username is optional; an empty input must not trigger the API's
         // 3-character minimum and block unrelated profile updates.
         username: form.username?.trim() ? form.username.trim() : undefined,
@@ -274,16 +283,6 @@ export default function ProfilePage() {
       setTimeout(() => setCopied(false), 2000);
       toast.success("Profile link copied!");
     });
-  };
-
-  const addSkill = (skill) => {
-    if (!form.skills.includes(skill)) {
-      setForm(f => ({ ...f, skills: [...f.skills, skill] }));
-    }
-  };
-
-  const removeSkill = (skill) => {
-    setForm(f => ({ ...f, skills: f.skills.filter(s => s !== skill) }));
   };
 
   const profilePhoto = user?.profile_photo || user?.logo;
@@ -429,17 +428,6 @@ export default function ProfilePage() {
                     </div>
                   </div>
 
-                  {user?.role === "crew" && (
-                    <div>
-                      <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-1">Primary Trade</label>
-                      <select value={form.trade} onChange={e => setForm(f => ({ ...f, trade: e.target.value }))}
-                        className="w-full border border-slate-300 dark:border-slate-600 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-[#0000FF] dark:bg-slate-800 dark:text-white"
-                        data-testid="profile-trade-select">
-                        <option value="">Select trade</option>
-                        {TRADES.map(t => <option key={t} value={t.toLowerCase()}>{t}</option>)}
-                      </select>
-                    </div>
-                  )}
 
                   {user?.role === "contractor" && (
                     <div>
@@ -490,27 +478,24 @@ export default function ProfilePage() {
 
                   <CertificationsEditor value={form.certifications || []} onChange={certs => setForm(f => ({ ...f, certifications: certs }))} />
 
-                  {user?.role === "crew" && (
-                    <div>
-                      <label className="block text-sm font-semibold text-[#050A30] dark:text-white mb-2">Skills</label>
-                      <div className="flex flex-wrap gap-2 mb-2">
-                        {form.skills.map(skill => (
-                          <span key={skill} className="flex items-center gap-1 bg-blue-100 dark:bg-blue-900/50 text-[#0000FF] px-2 py-1 rounded-full text-xs font-semibold">
-                            {skill}
-                            <button onClick={() => removeSkill(skill)}><X className="w-3 h-3" /></button>
-                          </span>
-                        ))}
-                      </div>
-                      <div className="flex flex-wrap gap-1">
-                        {ALL_SKILLS.filter(s => !form.skills.includes(s)).map(skill => (
-                          <button key={skill} onClick={() => addSkill(skill)}
-                            className="text-xs px-2 py-1 rounded-full border border-slate-200 dark:border-slate-600 text-slate-500 hover:border-[#0000FF] hover:text-[#0000FF]">
-                            + {skill}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-4">
+                    <ServiceCatalogPicker
+                      services={serviceCatalog}
+                      value={form.service_ids || []}
+                      onChange={ids => setForm(f => ({
+                        ...f,
+                        service_ids: ids,
+                        primary_service_id: ids.includes(f.primary_service_id) ? f.primary_service_id : (ids[0] || null),
+                      }))}
+                      primaryId={form.primary_service_id}
+                      onPrimaryChange={id => setForm(f => ({ ...f, primary_service_id: id }))}
+                      title={user?.role === "crew" ? "Skills, trades, and services" : "Services"}
+                      description={user?.role === "crew"
+                        ? "Select every service you can perform and choose your primary service."
+                        : "Select the services your business provides or commonly handles."}
+                      testId="profile-service-picker"
+                    />
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-3">
