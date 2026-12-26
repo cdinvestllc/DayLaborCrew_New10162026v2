@@ -62,6 +62,9 @@ def test_contractor_can_start_conversation_with_worker(monkeypatch):
         users=users, marketplace_conversations=conversations, notifications=notifications,
     )
     monkeypatch.setattr(routes, "db", fake_db)
+    async def paid_unlock(viewer, target):
+        return True
+    monkeypatch.setattr(routes, "has_contact_access", paid_unlock)
     payload = routes.ConversationStart(
         recipient_id="worker-1", subject="Short shift opportunity",
         body="Are you available for a short landscaping shift?",
@@ -78,6 +81,38 @@ def test_contractor_can_start_conversation_with_worker(monkeypatch):
     assert doc["read_by"] == ["client-1"]
     assert notifications.docs[0]["user_id"] == "worker-1"
     assert notifications.docs[0]["type"] == "marketplace_message"
+
+
+def test_marketplace_conversation_is_locked_without_paid_unlock(monkeypatch):
+    from fastapi import HTTPException
+    from routes import conversation_routes as routes
+
+    users = FakeCollection([
+        {"id": "worker-1", "name": "Worker One", "role": "crew", "is_active": True},
+    ])
+    conversations = FakeCollection()
+    fake_db = types.SimpleNamespace(
+        users=users, marketplace_conversations=conversations, notifications=FakeCollection(),
+    )
+    monkeypatch.setattr(routes, "db", fake_db)
+
+    async def no_paid_unlock(viewer, target):
+        return False
+
+    monkeypatch.setattr(routes, "has_contact_access", no_paid_unlock)
+    payload = routes.ConversationStart(
+        recipient_id="worker-1", subject="Short shift opportunity",
+        body="Are you available for a short landscaping shift?",
+    )
+    try:
+        asyncio.run(routes.start_conversation(
+            payload, {"id": "client-1", "name": "Client One", "role": "contractor"},
+        ))
+    except HTTPException as exc:
+        assert exc.status_code == 402
+    else:
+        raise AssertionError("Marketplace messaging must remain locked without paid contact access")
+    assert conversations.docs == []
 
 
 def test_same_role_message_is_rejected_without_creating_conversation(monkeypatch):
