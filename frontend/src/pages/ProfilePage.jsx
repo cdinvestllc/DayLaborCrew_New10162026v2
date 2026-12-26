@@ -167,6 +167,7 @@ export default function ProfilePage() {
     setLoading(true);
     try {
       const payload = { ...form, years_in_business: form.years_in_business === "" ? null : Number(form.years_in_business), employee_count: form.employee_count === "" ? null : Number(form.employee_count) };
+      if (user?.role !== "contractor") ["website", "years_in_business", "employee_count", "pricing_info", "service_qa"].forEach(field => delete payload[field]);
       const res = await axios.put(`${API}/users/profile`, payload);
       updateUser(res.data);
       setEditing(false);
