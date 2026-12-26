@@ -67,7 +67,7 @@ async def build_user_view(target: dict, viewer: dict | None, include_coords: boo
 
     loc = target.get("location") if isinstance(target.get("location"), dict) else {}
     coords = user_coords(target)
-    view["location"] = {"city": loc.get("city") or "", "state": loc.get("state") or ""}
+    view["location"] = {"city": "" if hide_location else (loc.get("city") or ""), "state": "" if hide_location else (loc.get("state") or "")}
     if coords and include_coords and not hide_location:
         # Reveal exact coordinates only to the profile owner, staff, or a viewer
         # with an accepted shared job / paid contact unlock. Other authorized
