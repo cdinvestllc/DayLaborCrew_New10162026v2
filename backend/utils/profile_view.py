@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from utils.geocoding import valid_coords
 
 PUBLIC_FIELDS = (
-    "id", "name", "role", "bio", "trade", "skills", "rating", "rating_count", "jobs_completed",
+    "id", "name", "display_name", "username", "display_name_mode", "role", "bio", "trade", "skills", "rating", "rating_count", "jobs_completed",
     "availability", "portfolio", "company_name", "created_at", "profile_photo", "logo",
     "transportation", "certifications", "is_verified_contractor", "verified_contractor_at",
     "is_verified_worker", "verified_worker_at", "website", "years_in_business", "times_hired",
@@ -48,6 +48,7 @@ async def has_contact_access(viewer: dict | None, target: dict) -> bool:
 
 async def build_user_view(target: dict, viewer: dict | None, include_coords: bool = False) -> dict:
     view = {k: target.get(k) for k in PUBLIC_FIELDS if k in target}
+    view["display_name"] = target.get("username") if target.get("display_name_mode") == "username" else target.get("name")
     view.setdefault("portfolio", [])
     now = datetime.now(timezone.utc)
     for badge_field, expiry_field in (("is_verified_worker", "verified_worker_expires_at"), ("is_verified_contractor", "verified_expires_at")):
