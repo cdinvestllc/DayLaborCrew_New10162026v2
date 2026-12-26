@@ -125,6 +125,8 @@ async def search_crew(
     available_only: bool = True,
     current_user: dict = Depends(get_current_user)
 ):
+    if current_user.get("role") not in ("contractor", "admin", "super_admin"):
+        raise HTTPException(status_code=403, detail="Only contractors can search crew")
     import re
     query = {"role": "crew", "is_active": True}
     if trade:
@@ -151,6 +153,8 @@ async def search_crew(
 
 @router.get("/crew/{user_id}")
 async def get_crew_member(user_id: str, current_user: dict = Depends(get_current_user)):
+    if current_user.get("role") not in ("contractor", "admin", "super_admin"):
+        raise HTTPException(status_code=403, detail="Only contractors can view crew details")
     user = await db.users.find_one({"id": user_id, "role": "crew", "is_active": True}, {"_id": 0, "password_hash": 0})
     if not user:
         raise HTTPException(status_code=404, detail="Crew member not found")

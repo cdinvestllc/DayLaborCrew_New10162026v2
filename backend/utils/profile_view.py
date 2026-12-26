@@ -49,14 +49,21 @@ async def build_user_view(target: dict, viewer: dict | None, include_coords: boo
     privacy = target.get("privacy") or {}
     is_self = bool(viewer) and viewer["id"] == target["id"]
     hide_location = (privacy.get("hide_location") or target.get("hide_location")) and not is_self
+    access = await has_contact_access(viewer, target)
 
     loc = target.get("location") if isinstance(target.get("location"), dict) else {}
     coords = user_coords(target)
     view["location"] = {"city": loc.get("city") or "", "state": loc.get("state") or ""}
     if coords and include_coords and not hide_location:
-        view["location"].update({"lat": coords[0], "lng": coords[1]})
-
-    access = await has_contact_access(viewer, target)
+        # Reveal exact coordinates only to the profile owner, staff, or a viewer
+        # with an accepted shared job / paid contact unlock. Other authorized
+        # viewers receive a coarse map point (roughly 1 km precision).
+        exact_location_access = is_self or bool(viewer and viewer.get("role") in STAFF_ROLES) or access
+        decimals = 6 if exact_location_access else 2
+        view["location"].update({
+            "lat": round(coords[0], decimals),
+            "lng": round(coords[1], decimals),
+        })
     view["contact_access"] = access
     if access:
         view["phone"] = None if privacy.get("hide_phone") and not is_self else target.get("phone")

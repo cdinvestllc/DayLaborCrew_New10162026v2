@@ -1,16 +1,15 @@
 /* TheDayLaborers Service Worker v2.0 — Offline + Push */
 const CACHE_NAME = "daylaborers-v2";
-const API_CACHE = "daylaborers-api-v2";
+const API_CACHE = "daylaborers-public-api-v3";
 
 const STATIC_ASSETS = ["/", "/manifest.json", "/offline.html"];
 
 // API routes to cache for offline browsing
-const CACHEABLE_API_PATTERNS = [
+const CACHEABLE_API_PATHS = new Set([
   "/api/public/settings",
   "/api/public/verified-contractors",
-  "/api/jobs/",
   "/api/payments/plans"
-];
+]);
 
 // ─── Install ──────────────────────────────────────────────────────────────────
 self.addEventListener("install", (event) => {
@@ -41,19 +40,25 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   if (!["http:", "https:"].includes(url.protocol)) return;
 
-  // API routes: network-first, cache on success, fallback to cache offline
+  // Only explicitly public, non-personal API responses may enter the shared cache.
+  // Authenticated endpoints (including /api/jobs/) always require a live network response.
   if (url.pathname.startsWith("/api/")) {
-    const shouldCache = CACHEABLE_API_PATTERNS.some(p => url.pathname.includes(p.replace("/api/", "")));
+    const isPublicCacheable = CACHEABLE_API_PATHS.has(url.pathname);
     event.respondWith(
-      fetch(event.request)
-        .then(res => {
-          if (res.ok && shouldCache) {
-            const clone = res.clone();
-            caches.open(API_CACHE).then(c => c.put(event.request, clone));
-          }
-          return res;
-        })
-        .catch(() => caches.match(event.request))
+      fetch(event.request).then(async (res) => {
+        const cacheControl = (res.headers.get("Cache-Control") || "").toLowerCase();
+        if (isPublicCacheable && res.ok && !cacheControl.includes("private") && !cacheControl.includes("no-store")) {
+          const clone = res.clone();
+          const cache = await caches.open(API_CACHE);
+          await cache.put(event.request, clone);
+        }
+        return res;
+      }).catch(async () => {
+        if (!isPublicCacheable) throw new Error("Authenticated API is unavailable offline");
+        const cached = await caches.match(event.request);
+        if (cached) return cached;
+        throw new Error("Public API is unavailable offline");
+      })
     );
     return;
   }
@@ -71,23 +76,6 @@ self.addEventListener("fetch", (event) => {
     })
   );
 });
-
-// ─── Background Sync for offline job data ────────────────────────────────────
-self.addEventListener("sync", (event) => {
-  if (event.tag === "sync-jobs") {
-    event.waitUntil(syncJobs());
-  }
-});
-
-async function syncJobs() {
-  try {
-    const res = await fetch("/api/jobs/");
-    if (res.ok) {
-      const cache = await caches.open(API_CACHE);
-      await cache.put(new Request("/api/jobs/"), res);
-    }
-  } catch {}
-}
 
 // ─── Push Notifications ───────────────────────────────────────────────────────
 self.addEventListener("push", (event) => {

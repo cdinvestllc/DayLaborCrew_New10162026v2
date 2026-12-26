@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import Navbar from "../components/Navbar";
 import AddressAutocomplete from "../components/AddressAutocomplete";
@@ -138,9 +138,9 @@ export default function ProfilePage() {
       fetchReferralInfo();
       fetchRatings();
     }
-  }, [user]);
+  }, [user, fetchReferralInfo, fetchRatings]);
 
-  const fetchRatings = async () => {
+  const fetchRatings = useCallback(async () => {
     try {
       const myJobs = await axios.get(`${API}/jobs/my-jobs`);
       const completedJobs = (myJobs.data || []).filter(j => j.status === "completed");
@@ -149,14 +149,14 @@ export default function ProfilePage() {
         setRatings(ratingRes.data.filter(r => r.rated_id === user?.id) || []);
       }
     } catch { }
-  };
+  }, [user?.id]);
 
-  const fetchReferralInfo = async () => {
+  const fetchReferralInfo = useCallback(async () => {
     try {
       const res = await axios.get(`${API}/users/referral/info`);
       setReferralInfo(res.data);
     } catch { }
-  };
+  }, []);
 
   const saveProfile = async () => {
     setLoading(true);

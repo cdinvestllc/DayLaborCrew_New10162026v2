@@ -18,6 +18,25 @@ def now_str():
 router = APIRouter()
 
 
+def _job_view_for_user(job: dict, viewer: dict) -> dict:
+    """Hide exact job address/coordinates from crew until they are accepted onto the job."""
+    view = {k: v for k, v in job.items() if k != "_id"}
+    accepted = viewer.get("id") in job.get("crew_accepted", [])
+    can_see_exact = (
+        viewer.get("role") in ("admin", "super_admin")
+        or viewer.get("id") == job.get("contractor_id")
+        or accepted
+    )
+    if not can_see_exact and isinstance(view.get("location"), dict):
+        location = dict(view["location"])
+        location.pop("address", None)
+        if isinstance(location.get("lat"), (int, float)) and isinstance(location.get("lng"), (int, float)):
+            location["lat"] = round(location["lat"], 2)
+            location["lng"] = round(location["lng"], 2)
+        view["location"] = location
+    return view
+
+
 @router.post("/", status_code=201)
 async def create_job(data: JobCreate, current_user: dict = Depends(get_current_user)):
     if current_user["role"] != "contractor":
@@ -25,42 +44,49 @@ async def create_job(data: JobCreate, current_user: dict = Depends(get_current_u
     from routes.payment_routes import consume_job_post_credit
     await consume_job_post_credit(current_user)
 
-    coords = valid_coords(data.lat, data.lng)
-    if coords:
-        location = {"address": data.address, "lat": coords[0], "lng": coords[1], "city": data.city or "", "state": data.state or ""}
-    else:
-        location = await geocode_address(data.address)
-    if not location:
+    try:
+        coords = valid_coords(data.lat, data.lng)
+        if coords:
+            location = {"address": data.address, "lat": coords[0], "lng": coords[1], "city": data.city or "", "state": data.state or ""}
+        else:
+            location = await geocode_address(data.address)
+        if not location:
+            raise HTTPException(status_code=400, detail="We couldn't locate that address. Please pick a suggested address.")
+        images = _validated_job_images(data.images, current_user["id"])
+    
+        job_doc = {
+            "id": str(uuid.uuid4()),
+            "contractor_id": current_user["id"],
+            "contractor_name": current_user.get("company_name") or current_user["name"],
+            "contractor_photo": current_user.get("logo") or current_user.get("profile_photo"),
+            "title": data.title,
+            "description": data.description,
+            "trade": data.trade,
+            "crew_needed": data.crew_needed,
+            "crew_accepted": [],
+            "start_time": data.start_time,
+            "end_time": data.end_time,
+            "pay_rate": data.pay_rate,
+            "location": location,
+            "status": "open",
+            "is_emergency": data.is_emergency,
+            "created_at": now_str(),
+            "completed_at": None,
+            "rated_crew": [],
+            "rated_by_crew": [],
+            "invited_crew": [],
+            "images": images,
+        }
+    
+        await db.jobs.insert_one(job_doc)
+    except Exception:
+        # A failed validation, geocoding, or database insert must not consume a paid job-post credit.
         from routes.payment_routes import refund_job_post_credit
-        await refund_job_post_credit(current_user)
-        raise HTTPException(status_code=400, detail="We couldn't locate that address. Please pick a suggested address.")
-    images = _validated_job_images(data.images, current_user["id"])
-
-    job_doc = {
-        "id": str(uuid.uuid4()),
-        "contractor_id": current_user["id"],
-        "contractor_name": current_user.get("company_name") or current_user["name"],
-        "contractor_photo": current_user.get("logo") or current_user.get("profile_photo"),
-        "title": data.title,
-        "description": data.description,
-        "trade": data.trade,
-        "crew_needed": data.crew_needed,
-        "crew_accepted": [],
-        "start_time": data.start_time,
-        "end_time": data.end_time,
-        "pay_rate": data.pay_rate,
-        "location": location,
-        "status": "open",
-        "is_emergency": data.is_emergency,
-        "created_at": now_str(),
-        "completed_at": None,
-        "rated_crew": [],
-        "rated_by_crew": [],
-        "invited_crew": [],
-        "images": images,
-    }
-
-    await db.jobs.insert_one(job_doc)
+        try:
+            await refund_job_post_credit(current_user)
+        except Exception:
+            logger.exception("Failed to refund job-post credit after job creation failure")
+        raise
 
     # Broadcast via WebSocket
     try:
@@ -121,7 +147,7 @@ async def list_jobs(
     if smart_match and current_user["role"] == "crew" and jobs:
         jobs = await generate_smart_job_matches(jobs, current_user)
 
-    return jobs
+    return [_job_view_for_user(job, current_user) for job in jobs]
 
 
 @router.get("/my-jobs")
@@ -141,7 +167,7 @@ async def get_job(job_id: str, current_user: dict = Depends(get_current_user)):
     job = await db.jobs.find_one({"id": job_id}, {"_id": 0})
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
-    return job
+    return _job_view_for_user(job, current_user)
 
 
 @router.put("/{job_id}")
@@ -239,8 +265,13 @@ async def start_job(job_id: str, current_user: dict = Depends(get_current_user))
         raise HTTPException(status_code=404, detail="Job not found")
     if job["contractor_id"] != current_user["id"] and current_user.get("role") not in ("admin", "super_admin"):
         raise HTTPException(status_code=403, detail="Only the contractor can start this job")
-    if not job.get("crew_accepted"):
-        raise HTTPException(status_code=400, detail="At least one crew member must accept before starting")
+    accepted_count = len(job.get("crew_accepted", []))
+    required_count = int(job.get("crew_needed", 1))
+    if accepted_count < required_count:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Job needs {required_count} crew members but only {accepted_count} have accepted",
+        )
     result = await db.jobs.update_one({"id": job_id, "status": {"$in": ["open", "fulfilled"]}},
                                       {"$set": {"status": "in_progress", "started_at": now_str()}})
     if result.modified_count == 0:

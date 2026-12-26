@@ -59,8 +59,23 @@ class ConnectionManager:
                 self.disconnect(user_id)
 
     async def broadcast_new_job(self, job: dict):
-        """Broadcast new job to all connected crew members."""
-        message = {"type": "new_job", "job": {k: v for k, v in job.items() if k != "_id"}}
+        """Broadcast a privacy-safe job preview to connected crew members."""
+        # Whitelist preview fields instead of copying the full job document. This prevents
+        # future private fields (invite lists, contact data, internal flags) leaking over WS.
+        allowed_fields = {
+            "id", "title", "description", "trade", "crew_needed", "start_time",
+            "end_time", "pay_rate", "status", "is_emergency", "created_at",
+            "contractor_name", "contractor_photo",
+        }
+        public_job = {k: job[k] for k in allowed_fields if k in job}
+        location = job.get("location")
+        if isinstance(location, dict):
+            safe_location = {k: location[k] for k in ("city", "state") if k in location}
+            if isinstance(location.get("lat"), (int, float)) and isinstance(location.get("lng"), (int, float)):
+                safe_location["lat"] = round(location["lat"], 2)
+                safe_location["lng"] = round(location["lng"], 2)
+            public_job["location"] = safe_location
+        message = {"type": "new_job", "job": public_job}
         for user_id, ws in list(self.connections.items()):
             try:
                 user = await db.users.find_one({"id": user_id, "role": "crew", "is_active": True}, {"_id": 0, "id": 1})

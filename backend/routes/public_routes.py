@@ -16,8 +16,6 @@ async def get_public_cms(page: str):
         raise HTTPException(status_code=404, detail="Page not found")
     doc = await db.cms.find_one({"page": page, "published": True}, {"_id": 0})
     if not doc:
-        doc = await db.cms.find_one({"page": page}, {"_id": 0})
-    if not doc:
         titles = {"terms": "Terms & Conditions", "privacy": "Privacy Policy", "guidelines": "Community Guidelines"}
         return {"page": page, "title": titles[page], "content": "This content is being prepared. Check back soon.", "version": 1}
     return doc
@@ -30,11 +28,19 @@ async def get_public_trades():
     return trades
 
 
+PUBLIC_SETTING_FIELDS = {
+    "site_name", "site_tagline", "site_logo", "site_favicon", "login_message", "footer_text",
+}
+
+
 @router.get("/settings")
 async def get_public_settings():
-    """Public site settings (name, tagline, logo, login message)."""
-    settings = await db.settings.find_one({}, {"_id": 0, "daily_price": 0, "weekly_price": 0, "monthly_price": 0})
-    return settings or {"site_name": "TheDayLaborers", "site_tagline": "A Blue Collar ME Company", "login_message": "", "footer_text": ""}
+    """Return only explicitly public branding/content settings; never expose the settings document."""
+    settings = await db.settings.find_one({}, {"_id": 0})
+    if not settings:
+        settings = {"site_name": "TheDayLaborers", "site_tagline": "A Blue Collar ME Company",
+                    "site_logo": None, "site_favicon": None, "login_message": "", "footer_text": ""}
+    return {key: settings[key] for key in PUBLIC_SETTING_FIELDS if key in settings}
 
 
 US_STATE_ABBR = {

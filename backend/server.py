@@ -169,6 +169,8 @@ async def startup_event():
         await db.contact_unlocks.create_index([("buyer_id", 1), ("target_id", 1)], unique=True)
         await db.guest_jobs.create_index("session_id")
         await db.payment_transactions.create_index("session_id")
+        await db.wallet_ledger.create_index("idempotency_key", unique=True)
+        await db.wallet_ledger.create_index([("user_id", 1), ("created_at", -1)])
     except Exception as e:
         logger.warning(f"Security index creation: {e}")
 

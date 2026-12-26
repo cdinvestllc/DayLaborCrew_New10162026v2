@@ -16,10 +16,12 @@ from emergentintegrations.payments.stripe.checkout import (
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-STRIPE_API_KEY = os.environ.get("STRIPE_API_KEY", "sk_test_emergent")
+STRIPE_API_KEY = os.environ.get("STRIPE_API_KEY", "")
 PAYPAL_CLIENT_ID = os.environ.get("PAYPAL_CLIENT_ID", "")
 PAYPAL_SECRET = os.environ.get("PAYPAL_SECRET", "")
-PAYPAL_MODE = os.environ.get("PAYPAL_MODE", "sandbox")
+PAYPAL_MODE = os.environ.get("PAYPAL_MODE", "sandbox").strip().lower()
+if PAYPAL_MODE not in ("sandbox", "live"):
+    raise RuntimeError("PAYPAL_MODE must be explicitly set to 'sandbox' or 'live'")
 PAYPAL_BASE_URL = "https://api-m.sandbox.paypal.com" if PAYPAL_MODE == "sandbox" else "https://api-m.paypal.com"
 
 # Subscription plans (prices defined server-side for security)
@@ -138,6 +140,10 @@ async def get_owned_tx(session_id: str, user: dict) -> dict | None:
 def now_str():
     return datetime.now(timezone.utc).isoformat()
 
+def require_stripe_configured():
+    if not STRIPE_API_KEY:
+        raise HTTPException(status_code=503, detail="Stripe is not configured")
+
 
 async def resolve_plan_price(plan: str) -> dict:
     """Get plan with DB-overridden prices."""
@@ -197,17 +203,30 @@ async def validate_coupon(code: str, plan: str = "crew_monthly", current_user: d
     }
 
 
-async def update_subscription(user_id: str, plan: str, days: int, payment_method: str, amount: float, coupon_code: str = None):
-    """Update user subscription after verified payment; renewals of the same plan extend the period."""
+async def update_subscription(user_id: str, plan: str, days: int, payment_method: str, amount: float, coupon_code: str = None, payment_session_id: str = None):
+    """Apply a verified subscription payment once; payment_session_id makes retries idempotent."""
     now = datetime.now(timezone.utc)
-    user = await db.users.find_one({"id": user_id}, {"_id": 0}) or {}
+    user = await db.users.find_one({"id": user_id}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="Subscription account not found")
+    if payment_session_id and payment_session_id in user.get("processed_payment_sessions", []):
+        return user.get("subscription_end")
     current_end = _parse_dt(user.get("subscription_end"))
     base = current_end if (user.get("subscription_plan") == plan and current_end and current_end > now) else now
     sub_end = (base + timedelta(days=days)).isoformat()
     update = {"subscription_status": "active", "subscription_plan": plan, "subscription_end": sub_end}
     if user.get("subscription_plan") != plan:
         update.update({"job_post_period": None, "job_posts_used": 0})
-    await db.users.update_one({"id": user_id}, {"$set": update})
+    query = {"id": user_id}
+    if payment_session_id:
+        query["processed_payment_sessions"] = {"$ne": payment_session_id}
+        update_doc = {"$set": update, "$addToSet": {"processed_payment_sessions": payment_session_id}}
+    else:
+        update_doc = {"$set": update}
+    result = await db.users.update_one(query, update_doc)
+    if not result.modified_count:
+        latest = await db.users.find_one({"id": user_id}, {"_id": 0})
+        return latest.get("subscription_end") if latest else None
     if coupon_code:
         await db.coupons.update_one({"code": coupon_code}, {"$inc": {"usage_count": 1}})
     user = await db.users.find_one({"id": user_id}, {"_id": 0})
@@ -235,6 +254,7 @@ async def _validate_plan_for_user(plan: str, user: dict):
 
 @router.post("/stripe/create-session")
 async def stripe_create_session(data: CheckoutRequest, current_user: dict = Depends(get_current_user)):
+    require_stripe_configured()
     await _validate_plan_for_user(data.plan, current_user)
 
     plan_info = await resolve_plan_price(data.plan)
@@ -245,7 +265,7 @@ async def stripe_create_session(data: CheckoutRequest, current_user: dict = Depe
         final_amount, coupon_doc = await apply_coupon(data.coupon_code, data.plan, final_amount)
         coupon_code = data.coupon_code.upper()
 
-    origin = data.origin_url.rstrip("/")
+    origin = _origin(None, {"origin_url": data.origin_url})
     success_url = f"{origin}/subscription?session_id={{CHECKOUT_SESSION_ID}}&method=stripe"
     cancel_url = f"{origin}/subscription"
 
@@ -278,6 +298,7 @@ async def stripe_create_session(data: CheckoutRequest, current_user: dict = Depe
 
 @router.get("/stripe/status/{session_id}")
 async def stripe_payment_status(session_id: str, request: Request, current_user: dict = Depends(get_current_user)):
+    require_stripe_configured()
     stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url=f"{str(request.base_url)}api/payments/stripe/webhook")
 
     # Check if already processed
@@ -290,31 +311,191 @@ async def stripe_payment_status(session_id: str, request: Request, current_user:
         raise HTTPException(status_code=404, detail="Payment not found")
 
     if status.payment_status == "paid":
-        await fulfill_subscription_tx(session_id)
+        await fulfill_stripe_transaction(session_id)
 
     return {"status": status.status, "payment_status": status.payment_status}
 
 
-async def fulfill_subscription_tx(session_id: str):
-    """Grants the plan exactly once for a paid, server-verified transaction."""
-    tx = await db.payment_transactions.find_one_and_update(
-        {"session_id": session_id, "payment_status": {"$ne": "paid"}, "plan": {"$in": list(PLANS)}},
-        {"$set": {"payment_status": "paid", "updated_at": now_str()}})
-    if tx:
-        await update_subscription(tx["user_id"], tx["plan"], PLANS[tx["plan"]]["days"], tx.get("payment_method", "stripe"),
-                                  tx.get("amount", 0), tx.get("coupon_code"))
+async def verify_stripe_session(session_id: str, tx: dict) -> dict:
+    """Retrieve the Checkout Session directly from Stripe and reconcile it to our pending transaction."""
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            response = await client.get(
+                f"https://api.stripe.com/v1/checkout/sessions/{session_id}",
+                headers={"Authorization": f"Bearer {STRIPE_API_KEY}"},
+            )
+            response.raise_for_status()
+            session = response.json()
+    except httpx.HTTPError:
+        logger.exception("Unable to verify Stripe Checkout Session")
+        raise HTTPException(status_code=502, detail="Unable to verify payment with Stripe")
+
+    expected_amount = int(round(float(tx.get("amount", 0)) * 100))
+    if session.get("payment_status") != "paid":
+        raise HTTPException(status_code=409, detail="Stripe payment is not paid")
+    if session.get("currency", "").lower() != str(tx.get("currency", "usd")).lower():
+        raise HTTPException(status_code=409, detail="Stripe payment currency does not match transaction")
+    if session.get("amount_total") != expected_amount:
+        raise HTTPException(status_code=409, detail="Stripe payment amount does not match transaction")
+    metadata = session.get("metadata") or {}
+    plan = tx.get("plan")
+    if plan == "guest_job":
+        if metadata.get("type") != "guest_job" or metadata.get("guest_job_id") != tx.get("guest_job_id"):
+            raise HTTPException(status_code=409, detail="Stripe guest-job metadata does not match transaction")
+    else:
+        if metadata.get("user_id") != tx.get("user_id"):
+            raise HTTPException(status_code=409, detail="Stripe payment owner does not match transaction")
+        if plan == "boost":
+            if metadata.get("type") != "boost" or metadata.get("job_id") != tx.get("job_id"):
+                raise HTTPException(status_code=409, detail="Stripe boost metadata does not match transaction")
+        elif plan == "verified_contractor":
+            if metadata.get("type") != "verified_contractor":
+                raise HTTPException(status_code=409, detail="Stripe verification metadata does not match transaction")
+        elif plan == "contact_unlock":
+            if metadata.get("type") != "contact_unlock" or metadata.get("target_id") != tx.get("target_id"):
+                raise HTTPException(status_code=409, detail="Stripe contact-unlock metadata does not match transaction")
+        elif plan in PLANS:
+            if metadata.get("plan") != plan:
+                raise HTTPException(status_code=409, detail="Stripe plan metadata does not match transaction")
+        else:
+            raise HTTPException(status_code=409, detail="Unsupported Stripe transaction type")
+    return session
+
+
+async def fulfill_paypal_subscription_tx(session_id: str):
+    """Idempotently fulfill a PayPal subscription after the capture response is reconciled."""
+    now = datetime.now(timezone.utc)
+    claim = await db.payment_transactions.find_one_and_update(
+        {"session_id": session_id, "payment_method": "paypal", "plan": {"$in": list(PLANS)},
+         "$or": [
+             {"payment_status": "pending"},
+             {"payment_status": "processing", "processing_started_at": {"$lt": (now - timedelta(minutes=10)).isoformat()}},
+         ]},
+        {"$set": {"payment_status": "processing", "processing_started_at": now.isoformat()}},
+    )
+    if not claim:
+        latest = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
+        if latest and latest.get("payment_status") == "paid":
+            return
+        raise HTTPException(status_code=409, detail="Payment fulfillment is already in progress")
+    try:
+        await update_subscription(
+            claim["user_id"], claim["plan"], PLANS[claim["plan"]]["days"], "paypal",
+            claim.get("amount", 0), claim.get("coupon_code"), payment_session_id=session_id
+        )
+        await db.payment_transactions.update_one(
+            {"session_id": session_id, "payment_status": "processing"},
+            {"$set": {"payment_status": "paid", "updated_at": now_str()}, "$unset": {"processing_started_at": ""}},
+        )
+    except Exception:
+        await db.payment_transactions.update_one(
+            {"session_id": session_id, "payment_status": "processing"},
+            {"$set": {"payment_status": "pending"}, "$unset": {"processing_started_at": ""}},
+        )
+        logger.exception("PayPal transaction fulfillment failed; transaction returned to pending")
+        raise
+
+
+async def fulfill_stripe_transaction(session_id: str):
+    """Idempotently grant a subscription or job boost after provider reconciliation."""
+    tx = await db.payment_transactions.find_one({"session_id": session_id, "payment_method": "stripe"}, {"_id": 0})
+    if not tx:
+        raise HTTPException(status_code=404, detail="Payment transaction not found")
+    if tx.get("payment_status") == "paid":
+        return
+    await verify_stripe_session(session_id, tx)
+
+    now = datetime.now(timezone.utc)
+    claim = await db.payment_transactions.find_one_and_update(
+        {"session_id": session_id, "payment_method": "stripe",
+         "$or": [
+             {"payment_status": "pending"},
+             {"payment_status": "processing", "processing_started_at": {"$lt": (now - timedelta(minutes=10)).isoformat()}},
+         ]},
+        {"$set": {"payment_status": "processing", "processing_started_at": now.isoformat()}},
+    )
+    if not claim:
+        latest = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
+        if latest and latest.get("payment_status") == "paid":
+            return
+        raise HTTPException(status_code=409, detail="Payment fulfillment is already in progress")
+
+    try:
+        if claim.get("plan") == "boost":
+            job_id = claim.get("job_id")
+            job = await db.jobs.find_one({"id": job_id}, {"_id": 0})
+            if not job or (job.get("contractor_id") != claim.get("user_id")):
+                raise ValueError("Boost job ownership does not match payment transaction")
+            boost_until = (datetime.now(timezone.utc) + timedelta(days=BOOST_DURATION_DAYS)).isoformat()
+            await db.jobs.update_one({"id": job_id}, {"$set": {"is_featured": True, "boost_expires_at": boost_until}})
+        elif claim.get("plan") == "verified_contractor":
+            user_id = claim.get("user_id")
+            target = await db.users.find_one({"id": user_id}, {"_id": 0, "verified_expires_at": 1})
+            if not target:
+                raise HTTPException(status_code=404, detail="Verification account not found")
+            current = _parse_dt(target.get("verified_expires_at"))
+            new_expiry = (max(current, now) if current else now) + timedelta(days=365)
+            await db.users.update_one(
+                {"id": user_id},
+                {"$set": {"is_verified_contractor": True, "verified_at": now_str(),
+                          "verified_expires_at": new_expiry.isoformat(), "verification_expired": False}}
+            )
+            try:
+                from utils.email_utils import send_verified_contractor_email
+                paid_user = await db.users.find_one(
+                    {"id": user_id}, {"_id": 0, "email": 1, "name": 1, "company_name": 1}
+                )
+                if paid_user:
+                    settings = await db.settings.find_one({}, {"_id": 0})
+                    fee = float((settings or {}).get("verified_contractor_fee", DEFAULT_VERIFIED_FEE))
+                    await send_verified_contractor_email(
+                        email=paid_user["email"], name=paid_user["name"],
+                        company_name=paid_user.get("company_name", ""), fee=fee
+                    )
+            except Exception:
+                logger.exception("Verified-contractor confirmation email failed")
+        else:
+            plan = claim.get("plan")
+            if plan not in PLANS:
+                raise ValueError("Unknown subscription plan on payment transaction")
+            await update_subscription(
+                claim["user_id"], plan, PLANS[plan]["days"], "stripe",
+                claim.get("amount", 0), claim.get("coupon_code"), payment_session_id=session_id
+            )
+        await db.payment_transactions.update_one(
+            {"session_id": session_id, "payment_status": "processing"},
+            {"$set": {"payment_status": "paid", "updated_at": now_str()}, "$unset": {"processing_started_at": ""}},
+        )
+    except Exception:
+        await db.payment_transactions.update_one(
+            {"session_id": session_id, "payment_status": "processing"},
+            {"$set": {"payment_status": "pending"}, "$unset": {"processing_started_at": ""}},
+        )
+        logger.exception("Stripe transaction fulfillment failed; transaction returned to pending")
+        raise
 
 
 @router.post("/stripe/webhook")
 async def stripe_webhook(request: Request):
+    require_stripe_configured()
+    if not os.environ.get("STRIPE_WEBHOOK_SECRET"):
+        logger.error("Stripe webhook rejected because STRIPE_WEBHOOK_SECRET is not configured")
+        raise HTTPException(status_code=503, detail="Stripe webhook verification is not configured")
     try:
         body = await request.body()
         stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url="")
         event = await stripe.handle_webhook(body, request.headers.get("Stripe-Signature", ""))
         if event.payment_status == "paid":
-            await fulfill_subscription_tx(event.session_id)
-    except Exception as e:
-        logger.warning(f"Stripe webhook error: {e}")
+            tx = await db.payment_transactions.find_one({"session_id": event.session_id}, {"_id": 0})
+            # Guest-job and contact-unlock transactions have their own atomic status handlers.
+            if tx and (tx.get("plan") in PLANS or tx.get("plan") in ("boost", "verified_contractor")):
+                await fulfill_stripe_transaction(event.session_id)
+    except ValueError:
+        logger.warning("Stripe webhook rejected because its signature or payload is invalid")
+        raise HTTPException(status_code=400, detail="Invalid Stripe webhook signature or payload")
+    except Exception:
+        logger.exception("Stripe webhook processing failed")
+        raise HTTPException(status_code=500, detail="Webhook processing failed; Stripe should retry")
     return {"status": "ok"}
 
 
@@ -332,6 +513,8 @@ async def paypal_create_order(data: CheckoutRequest, current_user: dict = Depend
         final_amount, coupon_doc = await apply_coupon(data.coupon_code, data.plan, final_amount)
         coupon_code = data.coupon_code.upper()
 
+    # Only redirect PayPal approval back to a configured application origin.
+    origin = _origin(None, {"origin_url": data.origin_url})
     access_token = await get_paypal_token()
 
     async with httpx.AsyncClient() as client:
@@ -346,8 +529,8 @@ async def paypal_create_order(data: CheckoutRequest, current_user: dict = Depend
                     "amount": {"currency_code": "USD", "value": f"{final_amount:.2f}"}
                 }],
                 "application_context": {
-                    "return_url": f"{data.origin_url}/subscription?method=paypal&plan={data.plan}",
-                    "cancel_url": f"{data.origin_url}/subscription"
+                    "return_url": f"{origin}/subscription?method=paypal&plan={data.plan}",
+                    "cancel_url": f"{origin}/subscription"
                 }
             }
         )
@@ -395,10 +578,18 @@ async def paypal_capture(order_id: str, plan: str, current_user: dict = Depends(
 
     status = result.get("status")
     captured = (result.get("purchase_units") or [{}])[0].get("payments", {}).get("captures", [{}])[0].get("amount", {})
-    if status == "COMPLETED" and abs(float(captured.get("value", 0)) - float(tx.get("amount", 0))) < 0.01:
-        await fulfill_subscription_tx(order_id)
-    elif status == "COMPLETED":
-        logger.error(f"PayPal capture amount mismatch for order {order_id}")
+    if status == "COMPLETED":
+        captured_value = float(captured.get("value", 0))
+        captured_currency = str(captured.get("currency_code", "")).lower()
+        if captured_currency != str(tx.get("currency", "usd")).lower():
+            logger.error("PayPal capture currency mismatch for order %s", order_id)
+            raise HTTPException(status_code=409, detail="PayPal capture currency does not match transaction")
+        if abs(captured_value - float(tx.get("amount", 0))) >= 0.01:
+            logger.error("PayPal capture amount mismatch for order %s", order_id)
+            raise HTTPException(status_code=409, detail="PayPal capture amount does not match transaction")
+        if (result.get("purchase_units") or [{}])[0].get("reference_id") != f"{tx.get('user_id')}_{tx.get('plan')}":
+            raise HTTPException(status_code=409, detail="PayPal order owner or plan does not match transaction")
+        await fulfill_paypal_subscription_tx(order_id)
 
     return {"status": status, "order_id": order_id}
 
@@ -434,6 +625,7 @@ BOOST_DURATION_DAYS = 7
 
 @router.post("/boost/stripe/{job_id}")
 async def boost_job_stripe(job_id: str, request: Request, current_user: dict = Depends(get_current_user)):
+    require_stripe_configured()
     job = await db.jobs.find_one({"id": job_id})
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
@@ -441,7 +633,7 @@ async def boost_job_stripe(job_id: str, request: Request, current_user: dict = D
         raise HTTPException(status_code=403, detail="Not your job")
 
     body = await request.json()
-    origin = body.get("origin_url", str(request.base_url)).rstrip("/")
+    origin = _origin(request, body)
     success_url = f"{origin}/contractor/dashboard?boost_success=1&job_id={job_id}"
     cancel_url = f"{origin}/contractor/dashboard"
 
@@ -474,6 +666,7 @@ async def boost_job_stripe(job_id: str, request: Request, current_user: dict = D
 
 @router.get("/boost/stripe/status/{session_id}")
 async def boost_stripe_status(session_id: str, request: Request, current_user: dict = Depends(get_current_user)):
+    require_stripe_configured()
     stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url=f"{str(request.base_url)}api/payments/stripe/webhook")
     tx = await get_owned_tx(session_id, current_user)
     if tx and tx.get("payment_status") == "paid":
@@ -483,11 +676,7 @@ async def boost_stripe_status(session_id: str, request: Request, current_user: d
     if status.metadata.get("user_id") not in (None, current_user["id"]) and current_user.get("role") not in ("admin", "super_admin"):
         raise HTTPException(status_code=404, detail="Payment not found")
     if status.payment_status == "paid":
-        job_id = status.metadata.get("job_id") or (tx.get("job_id") if tx else None)
-        if job_id:
-            boost_until = (datetime.now(timezone.utc) + timedelta(days=BOOST_DURATION_DAYS)).isoformat()
-            await db.jobs.update_one({"id": job_id}, {"$set": {"is_featured": True, "boost_expires_at": boost_until}})
-        await db.payment_transactions.update_one({"session_id": session_id}, {"$set": {"payment_status": "paid", "updated_at": now_str()}})
+        await fulfill_stripe_transaction(session_id)
     return {"status": status.status, "payment_status": status.payment_status}
 
 
@@ -500,7 +689,7 @@ async def boost_job_paypal(job_id: str, request: Request, current_user: dict = D
         raise HTTPException(status_code=403, detail="Not your job")
 
     body = await request.json()
-    origin = body.get("origin_url", str(request.base_url)).rstrip("/")
+    origin = _origin(request, body)
 
     access_token = await get_paypal_token()
     async with httpx.AsyncClient() as client:
@@ -559,12 +748,46 @@ async def boost_paypal_capture(order_id: str, job_id: str, current_user: dict = 
         result = resp.json()
 
     if result.get("status") == "COMPLETED":
-        boost_until = (datetime.now(timezone.utc) + timedelta(days=BOOST_DURATION_DAYS)).isoformat()
-        await db.jobs.update_one({"id": job_id}, {"$set": {"is_featured": True, "boost_expires_at": boost_until}})
-        await db.payment_transactions.update_one(
-            {"session_id": order_id},
-            {"$set": {"payment_status": "paid", "updated_at": now_str()}}
+        purchase_unit = (result.get("purchase_units") or [{}])[0]
+        capture = (purchase_unit.get("payments") or {}).get("captures", [{}])[0]
+        captured_amount = capture.get("amount") or {}
+        if str(captured_amount.get("currency_code", "")).lower() != str(tx.get("currency", "usd")).lower():
+            raise HTTPException(status_code=409, detail="PayPal boost currency does not match transaction")
+        if abs(float(captured_amount.get("value", 0)) - float(tx.get("amount", 0))) >= 0.01:
+            raise HTTPException(status_code=409, detail="PayPal boost amount does not match transaction")
+        if purchase_unit.get("reference_id") != f"{tx.get('user_id')}_boost_{job_id}":
+            raise HTTPException(status_code=409, detail="PayPal boost order does not match job owner")
+        now = datetime.now(timezone.utc)
+        claim = await db.payment_transactions.find_one_and_update(
+            {"session_id": order_id, "payment_method": "paypal", "plan": "boost",
+             "$or": [
+                 {"payment_status": "pending"},
+                 {"payment_status": "processing", "processing_started_at": {"$lt": (now - timedelta(minutes=10)).isoformat()}},
+             ]},
+            {"$set": {"payment_status": "processing", "processing_started_at": now.isoformat()}},
         )
+        if claim:
+            try:
+                owned_job = await db.jobs.find_one({"id": job_id, "contractor_id": tx["user_id"]})
+                if not owned_job:
+                    raise ValueError("Boost job owner does not match payment")
+                boost_until = (datetime.now(timezone.utc) + timedelta(days=BOOST_DURATION_DAYS)).isoformat()
+                await db.jobs.update_one({"id": job_id}, {"$set": {"is_featured": True, "boost_expires_at": boost_until}})
+                await db.payment_transactions.update_one(
+                    {"session_id": order_id, "payment_status": "processing"},
+                    {"$set": {"payment_status": "paid", "updated_at": now_str()}, "$unset": {"processing_started_at": ""}}
+                )
+            except Exception:
+                await db.payment_transactions.update_one(
+                    {"session_id": order_id, "payment_status": "processing"},
+                    {"$set": {"payment_status": "pending"}, "$unset": {"processing_started_at": ""}}
+                )
+                logger.exception("PayPal boost fulfillment failed; transaction returned to pending")
+                raise
+        else:
+            latest = await db.payment_transactions.find_one({"session_id": order_id}, {"_id": 0})
+            if not latest or latest.get("payment_status") != "paid":
+                raise HTTPException(status_code=409, detail="Boost payment fulfillment is already in progress")
     return {"status": result.get("status"), "order_id": order_id}
 
 
@@ -572,6 +795,7 @@ async def boost_paypal_capture(order_id: str, job_id: str, current_user: dict = 
 
 @router.post("/verified-contractor/create-session")
 async def create_verified_contractor_session(request: Request, current_user: dict = Depends(get_current_user)):
+    require_stripe_configured()
     if current_user.get("role") != "contractor":
         raise HTTPException(status_code=403, detail="Only contractors can purchase verification")
     expires = _parse_dt(current_user.get("verified_expires_at"))
@@ -590,7 +814,7 @@ async def create_verified_contractor_session(request: Request, current_user: dic
     fee = float((settings or {}).get("verified_contractor_fee", DEFAULT_VERIFIED_FEE))
 
     body = await request.json()
-    origin = body.get("origin_url", str(request.base_url)).rstrip("/")
+    origin = _origin(request, body)
     success_url = f"{origin}/contractor/dashboard?verified_session_id={{CHECKOUT_SESSION_ID}}"
     cancel_url = f"{origin}/contractor/dashboard"
 
@@ -621,6 +845,7 @@ async def create_verified_contractor_session(request: Request, current_user: dic
 
 @router.get("/verified-contractor/status/{session_id}")
 async def verified_contractor_status(session_id: str, request: Request, current_user: dict = Depends(get_current_user)):
+    require_stripe_configured()
     stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url=f"{str(request.base_url)}api/payments/stripe/webhook")
 
     # Idempotency check
@@ -631,38 +856,55 @@ async def verified_contractor_status(session_id: str, request: Request, current_
     status = await stripe.get_checkout_status(session_id)
     if status.metadata.get("user_id") not in (None, current_user["id"]) and current_user.get("role") not in ("admin", "super_admin"):
         raise HTTPException(status_code=404, detail="Payment not found")
-
-    paid_tx = None
     if status.payment_status == "paid":
-        paid_tx = await db.payment_transactions.find_one_and_update(
-            {"session_id": session_id, "plan": "verified_contractor", "payment_status": {"$ne": "paid"}},
-            {"$set": {"payment_status": "paid", "updated_at": now_str()}})
-    if paid_tx:
-        user_id = paid_tx["user_id"]
-        target = await db.users.find_one({"id": user_id}, {"_id": 0, "verified_expires_at": 1}) or {}
+        if not tx:
+            raise HTTPException(status_code=404, detail="Payment not found")
+        await verify_stripe_session(session_id, tx)
+
+    if status.payment_status == "paid":
         now = datetime.now(timezone.utc)
-        current = _parse_dt(target.get("verified_expires_at"))
-        new_expiry = (max(current, now) if current else now) + timedelta(days=365)
-        await db.users.update_one(
-            {"id": user_id},
-            {"$set": {"is_verified_contractor": True, "verified_at": now_str(), "verified_expires_at": new_expiry.isoformat(),
-                      "verification_expired": False}}
-        )
-        # Send confirmation email (fire & forget)
-        try:
-            from utils.email_utils import send_verified_contractor_email
-            paid_user = await db.users.find_one({"id": user_id}, {"_id": 0, "email": 1, "name": 1, "company_name": 1})
-            if paid_user:
-                settings = await db.settings.find_one({}, {"_id": 0})
-                fee = float((settings or {}).get("verified_contractor_fee", DEFAULT_VERIFIED_FEE))
-                await send_verified_contractor_email(
-                    email=paid_user["email"],
-                    name=paid_user["name"],
-                    company_name=paid_user.get("company_name", ""),
-                    fee=fee
+        paid_tx = await db.payment_transactions.find_one_and_update(
+            {"session_id": session_id, "plan": "verified_contractor",
+             "$or": [
+                 {"payment_status": "pending"},
+                 {"payment_status": "processing", "processing_started_at": {"$lt": (now - timedelta(minutes=10)).isoformat()}},
+             ]},
+            {"$set": {"payment_status": "processing", "processing_started_at": now.isoformat()}})
+        if paid_tx:
+            try:
+                user_id = paid_tx["user_id"]
+                target = await db.users.find_one({"id": user_id}, {"_id": 0, "verified_expires_at": 1}) or {}
+                current = _parse_dt(target.get("verified_expires_at"))
+                new_expiry = (max(current, now) if current else now) + timedelta(days=365)
+                await db.users.update_one(
+                    {"id": user_id},
+                    {"$set": {"is_verified_contractor": True, "verified_at": now_str(), "verified_expires_at": new_expiry.isoformat(),
+                              "verification_expired": False}}
                 )
-        except Exception:
-            pass
+                await db.payment_transactions.update_one(
+                    {"session_id": session_id, "payment_status": "processing"},
+                    {"$set": {"payment_status": "paid", "updated_at": now_str()},
+                     "$unset": {"processing_started_at": ""}})
+                try:
+                    from utils.email_utils import send_verified_contractor_email
+                    paid_user = await db.users.find_one({"id": user_id}, {"_id": 0, "email": 1, "name": 1, "company_name": 1})
+                    if paid_user:
+                        settings = await db.settings.find_one({}, {"_id": 0})
+                        fee = float((settings or {}).get("verified_contractor_fee", DEFAULT_VERIFIED_FEE))
+                        await send_verified_contractor_email(
+                            email=paid_user["email"], name=paid_user["name"],
+                            company_name=paid_user.get("company_name", ""), fee=fee)
+                except Exception:
+                    logger.exception("Verified-contractor confirmation email failed")
+            except Exception:
+                await db.payment_transactions.update_one(
+                    {"session_id": session_id, "payment_status": "processing"},
+                    {"$set": {"payment_status": "pending"}, "$unset": {"processing_started_at": ""}})
+                raise
+        else:
+            latest = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
+            if not latest or latest.get("payment_status") != "paid":
+                raise HTTPException(status_code=409, detail="Verification payment fulfillment is already in progress")
 
     return {"status": status.status, "payment_status": status.payment_status}
 
@@ -677,6 +919,7 @@ async def get_verified_fee():
 # ─── Contact Unlock ($2.99, Stripe) ──────────────────────────────────────────
 
 async def _stripe_checkout(request: Request, origin: str, amount: float, success_url: str, cancel_url: str, metadata: dict):
+    require_stripe_configured()
     stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url=f"{origin}/api/payments/stripe/webhook")
     return await stripe.create_checkout_session(CheckoutSessionRequest(
         amount=float(amount), currency="usd", success_url=success_url, cancel_url=cancel_url, metadata=metadata))
@@ -685,7 +928,9 @@ async def _stripe_checkout(request: Request, origin: str, amount: float, success
 def _origin(request: Request, body: dict) -> str:
     from urllib.parse import urlparse
     origin = (body or {}).get("origin_url") or ""
-    allowed = [o.strip().strip('"').rstrip("/") for o in os.environ["CORS_ORIGINS"].split(",")]
+    allowed = [o.strip().strip('"').rstrip("/") for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()]
+    if not allowed:
+        raise HTTPException(status_code=503, detail="No trusted application origin is configured")
     parsed = urlparse(origin)
     origin = f"{parsed.scheme}://{parsed.netloc}" if parsed.scheme in ("http", "https") and parsed.netloc else ""
     if origin not in allowed:
@@ -720,17 +965,40 @@ async def contact_unlock_status(session_id: str, request: Request, current_user:
     if not tx or tx.get("plan") != "contact_unlock":
         raise HTTPException(status_code=404, detail="Payment not found")
     if tx.get("payment_status") != "paid":
+        require_stripe_configured()
         stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url="")
         status = await stripe.get_checkout_status(session_id)
         if status.payment_status != "paid":
             return {"payment_status": status.payment_status}
-        tx = await db.payment_transactions.find_one_and_update(
-            {"session_id": session_id, "payment_status": {"$ne": "paid"}},
-            {"$set": {"payment_status": "paid", "updated_at": now_str()}}) or tx
-        await db.contact_unlocks.update_one(
-            {"buyer_id": tx["user_id"], "target_id": tx["target_id"]},
-            {"$setOnInsert": {"buyer_id": tx["user_id"], "target_id": tx["target_id"], "session_id": session_id, "paid_at": now_str()}},
-            upsert=True)
+        await verify_stripe_session(session_id, tx)
+        now = datetime.now(timezone.utc)
+        claim = await db.payment_transactions.find_one_and_update(
+            {"session_id": session_id, "plan": "contact_unlock",
+             "$or": [
+                 {"payment_status": "pending"},
+                 {"payment_status": "processing", "processing_started_at": {"$lt": (now - timedelta(minutes=10)).isoformat()}},
+             ]},
+            {"$set": {"payment_status": "processing", "processing_started_at": now.isoformat()}})
+        if claim:
+            try:
+                await db.contact_unlocks.update_one(
+                    {"buyer_id": claim["user_id"], "target_id": claim["target_id"]},
+                    {"$setOnInsert": {"buyer_id": claim["user_id"], "target_id": claim["target_id"],
+                                      "session_id": session_id, "paid_at": now_str()}},
+                    upsert=True)
+                await db.payment_transactions.update_one(
+                    {"session_id": session_id, "payment_status": "processing"},
+                    {"$set": {"payment_status": "paid", "updated_at": now_str()},
+                     "$unset": {"processing_started_at": ""}})
+            except Exception:
+                await db.payment_transactions.update_one(
+                    {"session_id": session_id, "payment_status": "processing"},
+                    {"$set": {"payment_status": "pending"}, "$unset": {"processing_started_at": ""}})
+                raise
+        else:
+            latest = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
+            if not latest or latest.get("payment_status") != "paid":
+                raise HTTPException(status_code=409, detail="Contact unlock fulfillment is already in progress")
     return {"payment_status": "paid", "target_id": tx["target_id"]}
 
 
@@ -794,29 +1062,58 @@ async def guest_job_status(session_id: str, request: Request):
         raise HTTPException(status_code=404, detail="Payment not found")
     if guest["status"] == "published":
         return {"payment_status": "paid", "published": True, "job_id": guest["job_id"]}
+    require_stripe_configured()
+    tx = await db.payment_transactions.find_one({"session_id": session_id, "plan": "guest_job"}, {"_id": 0})
+    if not tx or tx.get("guest_job_id") != guest["id"]:
+        raise HTTPException(status_code=404, detail="Payment not found")
     stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url="")
     status = await stripe.get_checkout_status(session_id)
-    if status.payment_status != "paid" or status.metadata.get("guest_job_id") != guest["id"]:
+    if status.payment_status != "paid":
         return {"payment_status": status.payment_status, "published": False}
-    job_id = str(uuid.uuid4())
+    await verify_stripe_session(session_id, tx)
+    now = datetime.now(timezone.utc)
+    existing_job_id = guest.get("job_id")
+    job_id = existing_job_id or str(uuid.uuid4())
     claimed = await db.guest_jobs.find_one_and_update(
-        {"id": guest["id"], "status": "pending_payment"}, {"$set": {"status": "published", "job_id": job_id, "paid_at": now_str()}})
-    if claimed:
-        await db.payment_transactions.update_one({"session_id": session_id}, {"$set": {"payment_status": "paid", "updated_at": now_str()}})
-        job = guest["job"]
-        job_doc = {
-            "id": job_id, "contractor_id": f"guest:{guest['id']}", "contractor_name": guest["contact"]["name"],
-            "contractor_photo": None, "is_guest_post": True, "guest_job_id": guest["id"],
-            "title": job["title"], "description": job["description"], "trade": job["trade"],
-            "crew_needed": job["crew_needed"], "crew_accepted": [], "start_time": job["start_time"],
-            "end_time": job.get("end_time"), "pay_rate": job["pay_rate"], "location": guest["location"],
-            "status": "open", "is_emergency": False, "created_at": now_str(), "completed_at": None,
-            "rated_crew": [], "rated_by_crew": [], "invited_crew": [], "images": [],
-        }
-        await db.jobs.insert_one(job_doc)
-        try:
-            from routes.ws_routes import manager
-            await manager.broadcast_new_job({k: v for k, v in job_doc.items() if k != "_id"})
-        except Exception:
-            pass
-    return {"payment_status": "paid", "published": True, "job_id": job_id if claimed else (await db.guest_jobs.find_one({"id": guest["id"]}))["job_id"]}
+        {"id": guest["id"], "$or": [
+            {"status": "pending_payment"},
+            {"status": "publishing", "processing_started_at": {"$lt": (now - timedelta(minutes=10)).isoformat()}},
+        ]},
+        {"$set": {"status": "publishing", "job_id": job_id, "processing_started_at": now.isoformat()}})
+    if not claimed:
+        latest = await db.guest_jobs.find_one({"id": guest["id"]}, {"_id": 0})
+        if latest and latest.get("status") == "published":
+            return {"payment_status": "paid", "published": True, "job_id": latest["job_id"]}
+        return {"payment_status": "paid", "published": False, "processing": True}
+
+    job = claimed["job"]
+    job_doc = {
+        "id": job_id, "contractor_id": f"guest:{guest['id']}", "contractor_name": claimed["contact"]["name"],
+        "contractor_photo": None, "is_guest_post": True, "guest_job_id": guest["id"],
+        "title": job["title"], "description": job["description"], "trade": job["trade"],
+        "crew_needed": job["crew_needed"], "crew_accepted": [], "start_time": job["start_time"],
+        "end_time": job.get("end_time"), "pay_rate": job["pay_rate"], "location": claimed["location"],
+        "status": "open", "is_emergency": False, "created_at": claimed.get("created_at", now_str()),
+        "completed_at": None, "rated_crew": [], "rated_by_crew": [], "invited_crew": [], "images": [],
+    }
+    try:
+        inserted = await db.jobs.update_one({"id": job_id}, {"$setOnInsert": job_doc}, upsert=True)
+        await db.guest_jobs.update_one(
+            {"id": guest["id"], "status": "publishing"},
+            {"$set": {"status": "published", "paid_at": now_str()},
+             "$unset": {"processing_started_at": ""}})
+        await db.payment_transactions.update_one(
+            {"session_id": session_id}, {"$set": {"payment_status": "paid", "updated_at": now_str()}})
+        if getattr(inserted, "upserted_id", None):
+            try:
+                from routes.ws_routes import manager
+                await manager.broadcast_new_job(job_doc)
+            except Exception:
+                logger.exception("Guest job created but WebSocket broadcast failed")
+    except Exception:
+        await db.guest_jobs.update_one(
+            {"id": guest["id"], "status": "publishing"},
+            {"$set": {"status": "pending_payment"}, "$unset": {"processing_started_at": ""}})
+        logger.exception("Guest job publication failed; safe retry remains available")
+        raise
+    return {"payment_status": "paid", "published": True, "job_id": job_id}

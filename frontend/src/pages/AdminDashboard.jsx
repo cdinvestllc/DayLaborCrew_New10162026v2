@@ -192,7 +192,7 @@ function JobsTab() {
     setLoading(false);
   }, []);
 
-  useEffect(() => { fetchJobs(1, search, statusFilter, tradeFilter); }, []);
+  useEffect(() => { fetchJobs(1, search, statusFilter, tradeFilter); }, [fetchJobs, search, statusFilter, tradeFilter]);
 
   const deleteJob = async (jobId, title) => {
     if (!window.confirm(`Delete job "${title}"?`)) return;
@@ -726,16 +726,16 @@ function AdsTab() {
   const [filter, setFilter] = useState("pending");
   const [loading, setLoading] = useState(true);
 
-  const fetchAds = async (status = filter) => {
+  const fetchAds = useCallback(async (status = filter) => {
     setLoading(true);
     try {
       const res = await axios.get(`${API}/advertisers/admin/ads${status ? `?status=${status}` : ""}`);
       setAds(res.data);
     } catch { toast.error("Failed to load ads"); }
     setLoading(false);
-  };
+  }, [filter]);
 
-  useEffect(() => { fetchAds(filter); }, [filter]);
+  useEffect(() => { fetchAds(filter); }, [fetchAds, filter]);
 
   const approve = async (id) => {
     await axios.post(`${API}/advertisers/admin/ads/${id}/approve`);
@@ -859,7 +859,13 @@ function MapTab() {
       const marker = L.circleMarker([job.location.lat, job.location.lng], {
         radius: 10, color: "#0000FF", fillColor: "#0000FF", fillOpacity: 0.8, weight: 2
       }).addTo(map);
-      marker.bindPopup(`<b>${job.title}</b><br>Status: ${job.status}<br>Pay: $${job.pay_rate}/hr`);
+      const popup = document.createElement("div");
+      const title = document.createElement("strong");
+      title.textContent = String(job.title ?? "Untitled job");
+      const details = document.createElement("div");
+      details.textContent = `Status: ${String(job.status ?? "Unknown")} · Pay: ${String(job.pay_rate ?? "—")}/hr`;
+      popup.append(title, details);
+      marker.bindPopup(popup);
     });
 
     // Crew markers
@@ -868,7 +874,13 @@ function MapTab() {
       const marker = L.circleMarker([crew.location.lat, crew.location.lng], {
         radius: 7, color: "#10B981", fillColor: "#10B981", fillOpacity: 0.9, weight: 2
       }).addTo(map);
-      marker.bindPopup(`<b>${crew.name}</b><br>Trade: ${crew.trade}<br>${crew.availability ? "Available" : "Unavailable"}`);
+      const popup = document.createElement("div");
+      const name = document.createElement("strong");
+      name.textContent = String(crew.name ?? "Crew member");
+      const details = document.createElement("div");
+      details.textContent = `Trade: ${String(crew.trade ?? "Not specified")} · ${crew.availability ? "Available" : "Unavailable"}`;
+      popup.append(name, details);
+      marker.bindPopup(popup);
     });
 
     return () => { if (leafletRef.current) { leafletRef.current.remove(); leafletRef.current = null; } };
@@ -1905,7 +1917,7 @@ export default function AdminDashboard() {
       setLoading(false);
     };
     load();
-  }, [tab]);
+  }, [tab, fetchAnalytics, fetchUsers, fetchPayments, fetchSettings, userPage, userSearch, userRoleFilter, userStatusFilter]);
 
   const suspendUser = async (userId, isActive) => {
     try {
