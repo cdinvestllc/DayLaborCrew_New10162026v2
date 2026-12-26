@@ -197,6 +197,32 @@ async def refund_wallet_debit(ledger_entry_id: str, *, reason: str,
                     {"$set": {"wallet_post_paid": False, "status": "suspended",
                               "payment_refunded_at": utc_now()}}, session=session,
                 )
+        elif original.get("purpose") == "profile_boost":
+            boost_requests = getattr(db, "wallet_profile_boost_requests", None)
+            users = getattr(db, "users", None)
+            if boost_requests is not None:
+                await boost_requests.update_one(
+                    {"payment_ledger_id": original["id"], "status": "complete"},
+                    {"$set": {"status": "refunded", "refunded_at": utc_now()}},
+                    session=session,
+                )
+                remaining = await boost_requests.find(
+                    {"user_id": original["user_id"], "status": "complete"},
+                    {"_id": 0, "boost_expires_at": 1},
+                ).sort("boost_expires_at", -1).to_list(1, session=session)
+                if users is not None:
+                    if remaining and remaining[0].get("boost_expires_at"):
+                        await users.update_one(
+                            {"id": original["user_id"]},
+                            {"$set": {"profile_boost_expires_at": remaining[0]["boost_expires_at"]}},
+                            session=session,
+                        )
+                    else:
+                        await users.update_one(
+                            {"id": original["user_id"]},
+                            {"$unset": {"profile_boost_expires_at": "", "profile_boost_payment_ledger_id": ""}},
+                            session=session,
+                        )
         audit = getattr(db, "wallet_refund_audit", None)
         if audit is not None:
             await audit.insert_one({
