@@ -26,7 +26,9 @@ async def get_public_cms(page: str):
 async def get_public_services():
     """Single active Service Catalog for registration, profiles, and job categories."""
     await ensure_service_catalog()
-    return await db.service_catalog.find({"is_active": True}, {"_id": 0}).sort(
+    return await db.service_catalog.find(
+        {"is_active": True}, {"_id": 0, "created_by": 0, "updated_by": 0}
+    ).sort(
         [("category", 1), ("sort_order", 1), ("name", 1)]
     ).to_list(1000)
 
