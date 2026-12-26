@@ -352,7 +352,7 @@ def test_stripe_webhook_verifies_signature_before_fulfillment(monkeypatch):
     })
     monkeypatch.setattr(payments, "STRIPE_API_KEY", "sk_test_unit")
     monkeypatch.setattr(payments.os, "environ", {**os.environ, "STRIPE_WEBHOOK_SECRET": "whsec_test_only"})
-    monkeypatch.setattr(payments, "StripeCheckout", FakeStripe)
+    monkeypatch.setattr(payments, "_new_stripe_client", lambda **kwargs: FakeStripe(**kwargs))
     monkeypatch.setattr(payments, "db", type("FakeDB", (), {"payment_transactions": transactions})())
     fulfilled = []
     async def fulfill(session_id):
@@ -373,7 +373,7 @@ def test_stripe_webhook_rejects_invalid_signature_without_fulfillment(monkeypatc
 
     monkeypatch.setattr(payments, "STRIPE_API_KEY", "sk_test_unit")
     monkeypatch.setattr(payments.os, "environ", {**os.environ, "STRIPE_WEBHOOK_SECRET": "whsec_test_only"})
-    monkeypatch.setattr(payments, "StripeCheckout", FakeStripe)
+    monkeypatch.setattr(payments, "_new_stripe_client", lambda **kwargs: FakeStripe(**kwargs))
     fulfilled = []
     async def fulfill(session_id):
         fulfilled.append(session_id)
@@ -398,7 +398,7 @@ def test_stripe_duplicate_webhook_delivery_fulfills_once_when_paid(monkeypatch):
     })
     monkeypatch.setattr(payments, "STRIPE_API_KEY", "sk_test_unit")
     monkeypatch.setattr(payments.os, "environ", {**os.environ, "STRIPE_WEBHOOK_SECRET": "whsec_test_only"})
-    monkeypatch.setattr(payments, "StripeCheckout", FakeStripe)
+    monkeypatch.setattr(payments, "_new_stripe_client", lambda **kwargs: FakeStripe(**kwargs))
     monkeypatch.setattr(payments, "db", type("FakeDB", (), {"payment_transactions": transactions})())
     attempts = []
     async def idempotent_fulfill(session_id):
@@ -426,7 +426,7 @@ def test_stripe_webhook_returns_retryable_error_when_fulfillment_fails(monkeypat
     })
     monkeypatch.setattr(payments, "STRIPE_API_KEY", "sk_test_unit")
     monkeypatch.setattr(payments.os, "environ", {**os.environ, "STRIPE_WEBHOOK_SECRET": "whsec_test_only"})
-    monkeypatch.setattr(payments, "StripeCheckout", FakeStripe)
+    monkeypatch.setattr(payments, "_new_stripe_client", lambda **kwargs: FakeStripe(**kwargs))
     monkeypatch.setattr(payments, "db", type("FakeDB", (), {"payment_transactions": transactions})())
     attempts = []
     async def flaky_fulfill(session_id):
