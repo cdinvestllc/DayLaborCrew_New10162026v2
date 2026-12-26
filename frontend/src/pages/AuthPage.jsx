@@ -367,12 +367,13 @@ export default function AuthPage() {
 
           {/* Facebook sign-in and sign-up. New accounts reuse the selected role and Service Catalog choices below. */}
           <button onClick={handleFacebookLogin}
-            disabled={loading}
-            className="w-full flex items-center justify-center gap-3 border-2 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 font-semibold text-sm text-[#050A30] dark:text-white hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors mb-4 disabled:opacity-60"
+            disabled={loading || !FACEBOOK_APP_ID}
+            className="w-full flex items-center justify-center gap-3 border-2 border-slate-200 dark:border-slate-700 rounded-xl py-2.5 px-4 font-semibold text-sm text-[#050A30] dark:text-white hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors mb-4 disabled:opacity-50 disabled:cursor-not-allowed"
             data-testid="facebook-login-btn">
             <Facebook className="w-5 h-5 text-[#1877F2]" fill="currentColor" />
             {mode === "register" ? "Sign up with Facebook" : "Continue with Facebook"}
           </button>
+          {!FACEBOOK_APP_ID && <p className="text-[11px] text-slate-400 text-center -mt-2 mb-4">Facebook sign-in will be available when the site administrator configures the Meta App ID.</p>}
 
           <div className="flex items-center gap-3 mb-4">
             <div className="flex-1 h-px bg-slate-200 dark:bg-slate-700" />
