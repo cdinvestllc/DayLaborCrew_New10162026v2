@@ -42,9 +42,25 @@ else:
 
 try:
     options = seed_client.admin.command("getCmdLineOpts")
-    configured_name = options.get("parsed", {}).get("replication", {}).get("replSetName")
+    # MongoDB getCmdLineOpts exposes the CLI flag as replication.replSet;
+    # YAML config files may instead surface replication.replSetName. Support both.
+    replication_options = options.get("parsed", {}).get("replication", {})
+    configured_name = replication_options.get("replSet") or replication_options.get("replSetName")
+    argv = options.get("argv", [])
+    if not configured_name:
+        for index, argument in enumerate(argv):
+            if argument in ("--replSet", "--replSetName") and index + 1 < len(argv):
+                configured_name = argv[index + 1]
+                break
+            if argument.startswith("--replSet=") or argument.startswith("--replSetName="):
+                configured_name = argument.split("=", 1)[1]
+                break
     if configured_name != "rs0":
-        print(f"REFUSED: mongod replica-set name is {configured_name!r}, expected 'rs0'.", file=sys.stderr)
+        print(
+            f"REFUSED: mongod replica-set option is {configured_name!r}, expected 'rs0'. "
+            f"Parsed replication options: {replication_options!r}; argv: {argv!r}",
+            file=sys.stderr,
+        )
         raise SystemExit(2)
 
     try:
