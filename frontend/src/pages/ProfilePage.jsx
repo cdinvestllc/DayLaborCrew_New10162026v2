@@ -168,13 +168,21 @@ export default function ProfilePage() {
   const saveProfile = async () => {
     setLoading(true);
     try {
-      const payload = { ...form, years_in_business: form.years_in_business === "" ? null : Number(form.years_in_business), employee_count: form.employee_count === "" ? null : Number(form.employee_count) };
+      const payload = {
+        ...form,
+        // Username is optional; an empty input must not trigger the API's
+        // 3-character minimum and block unrelated profile updates.
+        username: form.username?.trim() ? form.username.trim() : undefined,
+        years_in_business: form.years_in_business === "" ? null : Number(form.years_in_business),
+        employee_count: form.employee_count === "" ? null : Number(form.employee_count),
+      };
       if (user?.role !== "contractor") ["website", "years_in_business", "employee_count", "pricing_info", "service_qa"].forEach(field => delete payload[field]);
       const res = await axios.put(`${API}/users/profile`, payload);
       updateUser(res.data);
       setEditing(false);
       toast.success("Profile updated!");
     } catch (e) {
+      console.error("Profile save failed:", e?.response?.data || e);
       toast.error(e?.response?.data?.detail || "Failed to update");
     } finally {
       setLoading(false);
