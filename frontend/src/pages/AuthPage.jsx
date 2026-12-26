@@ -57,7 +57,12 @@ export default function AuthPage() {
       setResetMode(true);
     }
     // Fetch the single canonical Service Catalog for every account role.
-    axios.get(`${API}/public/services`).then(r => setServices(r.data || [])).catch(() => {});
+    axios.get(`${API}/public/services`)
+      .then(r => setServices(r.data || []))
+      .catch(error => {
+        console.error("Service Catalog load failed:", error?.response?.data || error);
+        toast.error("Could not load the Service Catalog. Refresh the page before creating an account.");
+      });
     // Fetch CMS login message
     axios.get(`${API}/public/settings`).then(r => {
       if (r.data?.login_message) setLoginMessage(r.data.login_message);
