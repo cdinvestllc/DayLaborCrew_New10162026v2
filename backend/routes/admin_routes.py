@@ -1087,6 +1087,8 @@ async def set_verified_contractor(user_id: str, request: Request, admin: dict = 
             raise HTTPException(status_code=409, detail="A paid application awaiting review is required before approval")
         if body.get("review_attestation") is not True:
             raise HTTPException(status_code=400, detail="Admin review attestation is required")
+        if user.get("identity_verification_status") != "verified":
+            raise HTTPException(status_code=409, detail="Approved identity and liveness verification must be completed before badge approval")
         if os.environ.get("VERIFIED_BADGE_IDENTITY_REVIEW_ENABLED", "false").lower() != "true":
             raise HTTPException(status_code=503, detail="Verified Badge approval is locked until the identity-review process is enabled")
     update_fields: dict = {"is_verified_contractor": is_verified}
@@ -1189,6 +1191,8 @@ async def review_verified_worker(user_id: str, request: Request, admin: dict = D
         raise HTTPException(status_code=409, detail="A paid application awaiting review is required before approval")
     if approve and body.get("review_attestation") is not True:
         raise HTTPException(status_code=400, detail="Admin review attestation is required before granting a Verified Badge")
+    if approve and user.get("identity_verification_status") != "verified":
+        raise HTTPException(status_code=409, detail="Approved identity and liveness verification must be completed before badge approval")
     if approve and os.environ.get("VERIFIED_BADGE_IDENTITY_REVIEW_ENABLED", "false").lower() != "true":
         raise HTTPException(status_code=503, detail="Verified Badge approval is locked until the identity-review process is enabled")
     now = datetime.now(timezone.utc)
