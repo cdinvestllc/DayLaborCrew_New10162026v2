@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, Response, Request, Query
 from auth import limiter
 from database import db
 from utils.storage import load_image, APP_NAME
+from utils.service_catalog import ensure_service_catalog
 
 router = APIRouter()
 
@@ -21,11 +22,19 @@ async def get_public_cms(page: str):
     return doc
 
 
+@router.get("/services")
+async def get_public_services():
+    """Single active Service Catalog for registration, profiles, and job categories."""
+    await ensure_service_catalog()
+    return await db.service_catalog.find({"is_active": True}, {"_id": 0}).sort(
+        [("category", 1), ("sort_order", 1), ("name", 1)]
+    ).to_list(1000)
+
+
 @router.get("/trades")
 async def get_public_trades():
-    """Active trades list for registration form."""
-    trades = await db.trades.find({"is_active": True}, {"_id": 0}).sort("name", 1).to_list(200)
-    return trades
+    """Backward-compatible alias; the old trades list is no longer a data source."""
+    return await get_public_services()
 
 
 PUBLIC_SETTING_FIELDS = {
